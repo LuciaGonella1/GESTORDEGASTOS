@@ -71,3 +71,47 @@ form p:empty { display: none; }
   #movimientos .movement-actions { grid-area: actions; padding-top: 5px; }
   .movement-actions .row-actions { justify-content: flex-end; }
 }
+
+.account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.account-bar label { font-weight: 700; font-size: 14px; }
+.account-bar select { max-width: min(42vw, 290px); }
+#account-error { color: #972e2b; }
+main {
+  padding-left: max(clamp(14px, 4vw, 44px), env(safe-area-inset-left));
+  padding-right: max(clamp(14px, 4vw, 44px), env(safe-area-inset-right));
+  padding-top: max(24px, env(safe-area-inset-top));
+  padding-bottom: max(32px, calc(env(safe-area-inset-bottom) + 14px));
+}
+dialog {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#toast:not(:empty) {
+  bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px));
+  right: max(16px, calc(env(safe-area-inset-right) + 8px));
+}
+@media (pointer: coarse) {
+  button, select { min-height: 44px; }
+  input:not([type=checkbox]), select, textarea { font-size: 16px; }
+  dialog input:not([type=checkbox]) { width: 100%; min-height: 44px; }
+  details > summary, .checkbox { min-height: 44px; }
+  details > summary { padding-block: 11px; }
+}
+@media (max-width: 620px) {
+  .account-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .account-bar label { grid-column: 1 / -1; }
+  .account-bar select { width: 100%; max-width: none; }
+  #edit-account { grid-column: 1 / -1; justify-self: start; }
+  .quick-actions button { min-width: 0; white-space: normal; }
+  .month strong { min-width: 0; }
+  dialog { padding: 15px; }
+  .form-actions { flex-wrap: wrap; }
+}

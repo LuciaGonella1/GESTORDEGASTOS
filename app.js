@@ -32,7 +32,11 @@ function exampleData(today) {
 
 let records;
 const settingsKey = "balance.settings.v2";
-const defaultSettings = { cards: [], openings: {}, lead: 7, emailAlerts: false };
+const primaryAccount = { id: "principal", name: "Principal" };
+const defaultSettings = {
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, lead: 7, emailAlerts: false,
+};
+let accountView = "";
 let settings = defaultSettings;
 try {
   settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(settingsKey)) };
@@ -123,6 +127,53 @@ function renderChart(entries) {
   }));
 }
 
+function accountId(entry) {
+  return entry.accountId || primaryAccount.id;
+}
+
+function accountName(entry) {
+  return settings.accounts.find((account) => account.id === accountId(entry))?.name;
+}
+
+function renderAccounts() {
+  if (!settings.accounts.some((account) => account.id === accountView)) accountView = "";
+  const selector = get("account-view");
+  selector.replaceChildren(new Option("Todas las cuentas", ""), ...settings.accounts.map((account) =>
+    new Option(account.name, account.id)));
+  selector.value = accountView;
+  get("edit-account").hidden = !accountView;
+}
+
+function makeAccountEditor(account = null) {
+  const accountForm = get("account-form");
+  const nameField = accountForm.elements.namedItem("name");
+  nameField.value = account?.name ?? "";
+  get("account-title").textContent = account ? "Editar cuenta" : "Nueva cuenta";
+  get("account-error").textContent = "";
+  accountForm.onsubmit = (event) => {
+    event.preventDefault();
+    const name = nameField.value.trim();
+    if (!name || settings.accounts.some((item) => item.id !== account?.id &&
+      item.name.toLocaleLowerCase("es-AR") === name.toLocaleLowerCase("es-AR"))) {
+      get("account-error").textContent = "Ingresá un nombre distinto para esta cuenta.";
+      nameField.focus();
+      return;
+    }
+    const updated = { id: account?.id ?? crypto.randomUUID(), name };
+    const accounts = account ? settings.accounts.map((item) => item.id === account.id ? updated : item)
+      : [...settings.accounts, updated];
+    const previousView = accountView;
+    accountView = updated.id;
+    if (saveSettings({ ...settings, accounts })) {
+      get("account-editor").close();
+      toast(account ? "Cuenta actualizada" : "Cuenta creada");
+    } else {
+      accountView = previousView;
+    }
+  };
+  get("account-editor").showModal();
+}
+
 function renderAlerts(entries, today) {
   get("alert-window").textContent = settings.lead ? "Pagos atrasados y de los próximos " + settings.lead + " días." : "Pagos atrasados y de hoy.";
   const alerts = alertEntries(entries, today);
@@ -132,7 +183,7 @@ function renderAlerts(entries, today) {
     const row = element("div", undefined, "alert");
     const description = element("div");
     description.append(element("strong", entry.title + (entry.count > 1 ? " · Cuota " + (entry.index + 1) : "")),
-      element("small", shortDate.format(new Date(entry.date)) + " · " + money(entry.amount)));
+      element("small", [shortDate.format(new Date(entry.date)), money(entry.amount), settings.accounts.length > 1 ? accountName(entry) : ""].filter(Boolean).join(" · ")));
     const actions = element("div", undefined, "row-actions alert-actions");
     actions.append(badge(entry, today), paymentButton(entry));
     row.append(description, actions);
@@ -161,7 +212,7 @@ function renderRows(entries, today) {
   const rows = visible.map((entry) => {
     const row = element("tr");
     const description = element("td", undefined, "movement-name");
-    const subtitle = [entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+    const subtitle = [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
     const status = element("td", undefined, "movement-status");
@@ -174,22 +225,29 @@ function renderRows(entries, today) {
     actions.append(buttons);
     row.append(description, element("td", shortDate.format(new Date(entry.date)), "movement-date"), status,
       element("td", (entry.type === "income" ? "+" : "−") + money(entry.amount), entry.type === "income" ? "movement-amount positive" : "movement-amount"), actions);
-    return row;
+    return accessibleRow(row);
   });
   if (!rows.length) {
     const row = element("tr");
     const cell = element("td", "No hay movimientos para esta selección.", "empty");
     cell.colSpan = 5;
     row.append(cell);
-    rows.push(row);
+    rows.push(accessibleRow(row));
   }
   get("rows").replaceChildren(...rows);
+}
+
+function accessibleRow(row) {
+  row.setAttribute("role", "row");
+  for (const cell of row.cells) cell.setAttribute("role", "cell");
+  return row;
 }
 
 function render() {
   const today = dateKey();
   const current = today.slice(0, 7);
-  const entries = occurrences(records);
+  renderAccounts();
+  const entries = occurrences(accountView ? records.filter((entry) => accountId(entry) === accountView) : records);
   const { income, expense } = totals(entries, month);
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
@@ -250,6 +308,9 @@ function openEditor(record, type = "expense") {
   get("form-title").textContent = editing ? "Editar movimiento" : "Nuevo movimiento";
   get("form-error").textContent = "";
   get("remove").hidden = !editing;
+  field("accountId").replaceChildren(...settings.accounts.map((account) => new Option(account.name, account.id)));
+  field("accountId").value = editing ? accountId(editing) : accountView || primaryAccount.id;
+  get("movement-account").hidden = settings.accounts.length < 2;
   const manual = new Option("Ingresar vencimiento manualmente", "");
   field("cardId").replaceChildren(manual, ...settings.cards.map((card) => new Option(card.name, card.id)));
   if (editing?.card) {
@@ -290,6 +351,7 @@ form.addEventListener("submit", (event) => {
   delete record.settled;
   const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];
   if (save(next)) {
+    if (accountView) accountView = record.accountId;
     if (!editing || record.date !== editing.date || record.card !== (editing.card ?? null)) {
       month = occurrences([record])[0].date.slice(0, 7);
     }
@@ -339,6 +401,13 @@ get("notifications").onclick = async () => {
   }
 };
 
+get("account-view").onchange = ({ target }) => {
+  accountView = target.value;
+  render();
+};
+get("add-account").onclick = () => makeAccountEditor();
+get("edit-account").onclick = () => makeAccountEditor(settings.accounts.find((account) => account.id === accountView));
+get("account-close").onclick = () => get("account-editor").close();
 get("add").onclick = () => openEditor();
 get("add-income").onclick = () => openEditor(null, "income");
 get("open-settings").onclick = () => {
@@ -354,8 +423,16 @@ get("today").onclick = () => { month = dateKey().slice(0, 7); render(); };
 get("filter").onchange = render;
 window.addEventListener("focus", () => { render(); notify(); });
 setInterval(() => { render(); notify(); }, 60000);
+function openingFor(id) {
+  return id === primaryAccount.id ? settings.openings[month] ?? 0 : settings.accountOpenings[id]?.[month] ?? 0;
+}
+
 function renderDaily(entries) {
-  const opening = settings.openings[month] ?? 0;
+  const consolidated = !accountView && settings.accounts.length > 1;
+  const opening = consolidated ? settings.accounts.reduce((sum, account) => sum + openingFor(account.id), 0)
+    : openingFor(accountView || primaryAccount.id);
+  get("opening").readOnly = consolidated;
+  get("opening-hint").hidden = !consolidated;
   const balances = dailyBalances(entries, month, opening);
   const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
   if (document.activeElement !== get("opening")) get("opening").value = opening / 100;
@@ -410,7 +487,15 @@ function renderSettings() {
 
 get("opening").onchange = ({ target }) => {
   if (!target.reportValidity()) return;
-  saveSettings({ ...settings, openings: { ...settings.openings, [month]: Math.round(Number(target.value) * 100) } });
+  if (target.readOnly) return;
+  const value = Math.round(Number(target.value) * 100);
+  const id = accountView || primaryAccount.id;
+  if (id === primaryAccount.id) {
+    saveSettings({ ...settings, openings: { ...settings.openings, [month]: value } });
+    return;
+  }
+  const accountOpenings = { ...settings.accountOpenings, [id]: { ...settings.accountOpenings[id], [month]: value } };
+  saveSettings({ ...settings, accountOpenings });
 };
 get("lead").onchange = ({ target }) => {
   if (!target.value || !target.reportValidity()) { target.value = settings.lead; return; }
