@@ -1,0 +1,30 @@
+# Balance
+
+Gestor de ingresos, egresos, cuotas, movimientos recurrentes y vencimientos en ARS.
+
+## Desarrollo
+
+Usá Node.js 22.12 o posterior. Desde el checkout ejecutá `npm ci` y `npm run dev`.
+`npm test` valida los cálculos y `npm run build` genera la aplicación en `dist`.
+El modo local conserva los cambios en el navegador.
+
+## Vercel y Supabase
+
+1. Ejecutá `supabase/schema.sql` en el editor SQL de tu proyecto de Supabase.
+2. Importá este repositorio en Vercel y elegí Vite. Configurá
+   `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` con la URL y la clave
+   pública del proyecto. Agregá el origen de producción de Vercel a las
+   URL de redirección permitidas en Supabase Auth. Configurá SMTP en Supabase
+   Auth para enviar enlaces de acceso a los usuarios.
+3. Para los recordatorios usá un remitente verificado en Resend y configurá
+   `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `SUPABASE_SERVICE_ROLE_KEY` y
+   `CRON_SECRET` en Vercel. Estas cuatro variables son solo del servidor.
+4. Desplegá a producción. En Ajustes, iniciá sesión, sincronizá tu copia y
+   activá el correo. El cron de producción revisa los pagos una vez al día
+   alrededor de las 9 de Argentina, según la precisión del plan de Vercel.
+
+Las compras guardan las condiciones de su tarjeta al momento de cargarlas.
+Editar o eliminar una tarjeta afecta las compras futuras. Para actualizar una
+compra existente, elegí la tarjeta actualizada al editar el movimiento.
+El saldo diario parte del saldo inicial que ingreses para ese mes e incluye los
+movimientos previstos y los ya liquidados en la fecha registrada.

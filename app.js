@@ -1,0 +1,433 @@
+import { connectCloud } from "./cloud.js";
+import { dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
+
+const get = (id) => document.getElementById(id);
+const form = get("form");
+const field = (name) => form.elements.namedItem(name);
+const storageKey = "balance.movements.v1";
+const notificationKey = "balance.last-notice.v1";
+const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
+const fullMonth = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
+const shortMonth = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "UTC" });
+const shortDate = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
+const money = (cents) => currency.format(cents / 100);
+
+function exampleData(today) {
+  const sample = (title, type, amount, date, category, method, count = 1, paid = [], note = "") =>
+    ({ id: crypto.randomUUID(), title, type, amount: amount * 100, date, category, method, count, paid, note });
+  const beginning = today.slice(0, 7) + "-01";
+  const inDays = (days) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+  return [
+    sample("Sueldo", "income", 980000, beginning, "Trabajo", "Transferencia", 1, [0]),
+    sample("Alquiler", "expense", 310000, beginning, "Vivienda", "Transferencia", 1, [0]),
+    sample("Notebook", "expense", 480000, shiftMonth(beginning, -1), "Tecnología", "Tarjeta de crédito", 6, [0, 1], "Compra en 6 cuotas mensuales."),
+    sample("Internet", "expense", 28350, inDays(2), "Servicios", "Débito"),
+    sample("Electricidad", "expense", 36750, inDays(-2), "Servicios", "Transferencia"),
+    sample("Supermercado", "expense", 65400, today, "Alimentación", "Débito", 1, [0]),
+    sample("Trabajo freelance", "income", 140000, shiftMonth(beginning, 1), "Trabajo", "Transferencia"),
+    sample("Sueldo", "income", 960000, shiftMonth(beginning, -1), "Trabajo", "Transferencia", 1, [0]),
+    sample("Alquiler", "expense", 300000, shiftMonth(beginning, -1), "Vivienda", "Transferencia", 1, [0]),
+  ];
+}
+
+let records;
+const settingsKey = "balance.settings.v2";
+const defaultSettings = { cards: [], openings: {}, lead: 7, emailAlerts: false };
+let settings = defaultSettings;
+try {
+  settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(settingsKey)) };
+} catch {
+  settings = defaultSettings;
+}
+let cloud;
+let month = dateKey().slice(0, 7);
+let editing = null;
+let toastTimer;
+
+function toast(message) {
+  clearTimeout(toastTimer);
+  get("toast").textContent = message;
+  toastTimer = setTimeout(() => { get("toast").textContent = ""; }, 4200);
+}
+
+try {
+  const saved = localStorage.getItem(storageKey);
+  records = saved === null ? exampleData(dateKey()) : JSON.parse(saved);
+  if (saved === null) localStorage.setItem(storageKey, JSON.stringify(records));
+} catch {
+  records ??= [];
+  toast("No se pudieron recuperar o guardar los datos de ejemplo.");
+}
+
+function save(nextRecords) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(nextRecords));
+    records = nextRecords;
+    cloud?.changed();
+    render();
+    notify();
+    return true;
+  } catch {
+    toast("No se pudo guardar el cambio en este navegador.");
+    return false;
+  }
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function badge(entry, today) {
+  const [style, label] = paymentStatus(entry, today, settings.lead);
+  return element("span", label, "badge " + style);
+}
+
+function alertEntries(entries, today) {
+  return reminderEntries(entries, today, settings.lead);
+}
+
+function saveSettings(next) {
+  try {
+    localStorage.setItem(settingsKey, JSON.stringify(next));
+    settings = next;
+  } catch {
+    toast("No se pudieron guardar los ajustes.");
+    return false;
+  }
+  cloud?.changed();
+  render();
+  return true;
+}
+
+function renderChart(entries) {
+  const months = Array.from({ length: 6 }, (_, index) => shiftMonth(month + "-01", index - 2));
+  const data = months.map((date) => ({ date, ...totals(entries, date.slice(0, 7)) }));
+  const maximum = Math.max(1, ...data.flatMap(({ income, expense }) => [income, expense]));
+  get("chart").replaceChildren(...data.map(({ date, income, expense }) => {
+    const button = element("button", undefined, "chart-month " + (date.startsWith(month) ? "selected" : ""));
+    button.title = fullMonth.format(new Date(date)) + " · Ingresos " + money(income) + " · Egresos " + money(expense);
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(date.startsWith(month)));
+    const bars = element("span", undefined, "bars");
+    for (const value of [income, expense]) {
+      const bar = element("i");
+      bar.style.height = (value / maximum * 100) + "%";
+      bars.append(bar);
+    }
+    button.append(bars, element("small", shortMonth.format(new Date(date))));
+    button.onclick = () => { month = date.slice(0, 7); render(); };
+    return button;
+  }));
+}
+
+function renderAlerts(entries, today) {
+  get("alert-window").textContent = settings.lead ? "Pagos atrasados y de los próximos " + settings.lead + " días." : "Pagos atrasados y de hoy.";
+  const alerts = alertEntries(entries, today);
+  const items = alerts.map((entry) => {
+    const row = element("div", undefined, "alert");
+    const description = element("div");
+    description.append(element("strong", entry.title + (entry.count > 1 ? " · Cuota " + (entry.index + 1) : "")),
+      element("small", shortDate.format(new Date(entry.date)) + " · " + money(entry.amount)));
+    row.append(description, badge(entry, today));
+    return row;
+  });
+  get("alerts").replaceChildren(...(items.length ? items : [element("p", "Estás al día. No hay pagos próximos.", "empty")]));
+}
+
+function renderRows(entries, today) {
+  const current = entries.filter((entry) => entry.date.startsWith(month));
+  const filter = get("filter").value;
+  const visible = current.filter((entry) => filter === "all" || entry.type === filter || (filter === "pending" && !entry.settled));
+  get("count").textContent = visible.length + " de " + current.length + " movimientos";
+  const rows = visible.map((entry) => {
+    const row = element("tr");
+    const description = element("td");
+    const subtitle = [entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+    description.append(element("strong", entry.title), element("small", subtitle));
+    if (entry.note) description.append(element("small", entry.note));
+    const status = element("td");
+    status.append(badge(entry, today));
+    const actions = element("td");
+    const buttons = element("div", undefined, "row-actions");
+    const edit = element("button", "Editar");
+    edit.onclick = () => openEditor(records.find((record) => record.id === entry.id));
+    const toggle = element("button", entry.settled ? "Reabrir" : entry.type === "income" ? "Cobrar" : "Pagar");
+    toggle.onclick = () => {
+      const next = records.map((record) => record.id === entry.id
+        ? { ...record, paid: entry.settled ? record.paid.filter((index) => index !== entry.index) : [...record.paid, entry.index] }
+        : record);
+      if (save(next)) toast("Estado actualizado");
+    };
+    buttons.append(edit, toggle);
+    actions.append(buttons);
+    row.append(description, element("td", shortDate.format(new Date(entry.date))), status,
+      element("td", (entry.type === "income" ? "+" : "−") + money(entry.amount), entry.type === "income" ? "positive" : ""), actions);
+    return row;
+  });
+  if (!rows.length) {
+    const row = element("tr");
+    const cell = element("td", "No hay movimientos para esta selección.", "empty");
+    cell.colSpan = 5;
+    row.append(cell);
+    rows.push(row);
+  }
+  get("rows").replaceChildren(...rows);
+}
+
+function render() {
+  const today = dateKey();
+  const current = today.slice(0, 7);
+  const entries = occurrences(records);
+  const { income, expense } = totals(entries, month);
+  get("month").textContent = fullMonth.format(new Date(month + "-01"));
+  get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
+  get("income").textContent = money(income);
+  get("expenses").textContent = money(expense);
+  get("balance").textContent = money(income - expense);
+  renderChart(entries);
+  renderAlerts(entries, today);
+  renderRows(entries, today);
+  renderDaily(entries);
+  renderSettings();
+}
+
+function syncForm() {
+  const supportsInstallments = field("type").value === "expense" && field("method").value === "Tarjeta de crédito";
+  for (const [label, name, show] of [
+    ["installments", "count", supportsInstallments],
+    ["card-label", "cardId", supportsInstallments],
+    ["recurrence-label", "repeat", !supportsInstallments],
+  ]) {
+    get(label).hidden = !show;
+    field(name).disabled = !show;
+  }
+  const card = supportsInstallments ? selectedCard() : null;
+  field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : "Primer vencimiento o fecha de cobro";
+  const count = supportsInstallments ? Number(field("count").value) : 1;
+  const repeat = supportsInstallments ? 1 : Number(field("repeat").value);
+  get("settled-label").hidden = count > 1 || repeat > 1;
+  const quote = [];
+  const cents = Math.round(Number(field("amount").value) * 100);
+  if (card && field("date").value && Number(field("date").value.slice(0, 4)) >= 1900 &&
+      Number(field("date").value.slice(0, 4)) <= 9900) {
+    quote.push("Primer vencimiento " + shortDate.format(new Date(cardDueDate(field("date").value, card.closing, card.due))));
+  }
+  if (count > 1 && count <= 60 && cents >= count) {
+    const base = Math.floor(cents / count);
+    quote.push(count + " cuotas mensuales de " + (cents % count ? money(base) + " a " + money(base + 1) : money(base)));
+  }
+  if (repeat > 1) quote.push(repeat + " movimientos mensuales por el monto indicado");
+  get("quote").textContent = quote.join(" · ");
+  get("series-help").textContent = editing && (editing.count > 1 || editing.repeat > 1) ? "La edición se aplica a toda la serie. Podés cambiar el estado de cada vencimiento en la tabla." : "";
+}
+
+function selectedCard() {
+  const id = field("cardId").value;
+  if (id === "saved") return editing.card;
+  return settings.cards.find((card) => card.id === id);
+}
+
+function openEditor(record) {
+  editing = record ?? null;
+  form.reset();
+  get("form-title").textContent = editing ? "Editar movimiento" : "Nuevo movimiento";
+  get("form-error").textContent = "";
+  get("remove").hidden = !editing;
+  const manual = new Option("Ingresar vencimiento manualmente", "");
+  field("cardId").replaceChildren(manual, ...settings.cards.map((card) => new Option(card.name, card.id)));
+  if (editing?.card) {
+    field("cardId").append(new Option(editing.card.name + " · condiciones guardadas", "saved"));
+    field("cardId").value = "saved";
+  }
+  field("date").value = month === dateKey().slice(0, 7) ? dateKey() : month + "-01";
+  if (editing) {
+    for (const name of ["title", "type", "category", "method", "note", "date", "count"]) field(name).value = editing[name];
+    field("amount").value = editing.amount / 100;
+    field("repeat").value = editing.repeat ?? 1;
+    field("settled").checked = editing.paid.includes(0);
+  }
+  syncForm();
+  get("editor").showModal();
+}
+
+form.addEventListener("input", syncForm);
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  const count = Number(data.count ?? 1);
+  const repeat = Number(data.repeat ?? 1);
+  const card = data.cardId ? selectedCard() : null;
+  const amount = Math.round(Number(data.amount) * 100);
+  const title = data.title.trim();
+  if (!title || amount < count || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number(data.date.slice(0, 4)) < 1900 || Number(data.date.slice(0, 4)) > 9900) {
+    get("form-error").textContent = "Ingresá un concepto, una fecha válida y al menos un centavo por cuota.";
+    return;
+  }
+  const length = Math.max(count, repeat);
+  const paid = length === 1 ? (data.settled ? [0] : []) : (editing?.paid ?? []).filter((index) => index < length);
+  const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid };
+  delete record.cardId;
+  delete record.settled;
+  const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];
+  if (save(next)) {
+    if (!editing || record.date !== editing.date || record.card !== (editing.card ?? null)) {
+      month = occurrences([record])[0].date.slice(0, 7);
+    }
+    render();
+    get("editor").close();
+    toast("Movimiento guardado");
+  }
+});
+
+get("remove").onclick = () => {
+  if (confirm((editing.count > 1 || editing.repeat > 1) ? "¿Eliminar el movimiento y todas sus repeticiones o cuotas?" : "¿Eliminar este movimiento?") &&
+      save(records.filter((record) => record.id !== editing.id))) {
+    get("editor").close();
+    toast("Movimiento eliminado");
+  }
+};
+
+function notify(force = false) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const today = dateKey();
+  const alerts = alertEntries(occurrences(records), today);
+  if (!alerts.length) return;
+  try {
+    if (!force && localStorage.getItem(notificationKey) === today) return;
+    new Notification("Balance · Vencimientos", {
+      body: "Tenés " + alerts.length + (alerts.length === 1 ? " pago por revisar." : " pagos por revisar."),
+      tag: "balance-payments",
+    });
+    localStorage.setItem(notificationKey, today);
+  } catch {
+    if (force) toast("Este dispositivo solo admite los avisos dentro de la aplicación.");
+  }
+}
+
+get("notifications").onclick = async () => {
+  if (!("Notification" in window)) {
+    toast("Este navegador no admite avisos del sistema.");
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    toast(permission === "granted" ? "Avisos habilitados mientras la aplicación esté abierta." : "Permiso de avisos sin habilitar.");
+    if (permission === "granted") notify(true);
+  } catch {
+    toast("No se pudo solicitar permiso de notificaciones.");
+  }
+};
+
+get("add").onclick = () => openEditor();
+get("close").onclick = () => get("editor").close();
+get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7); render(); };
+get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
+get("today").onclick = () => { month = dateKey().slice(0, 7); render(); };
+get("filter").onchange = render;
+function highlightNav() {
+  for (const link of document.querySelectorAll("nav a")) {
+    if (link.hash === (location.hash || "#inicio")) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", highlightNav);
+window.addEventListener("focus", () => { render(); notify(); });
+setInterval(() => { render(); notify(); }, 60000);
+function renderDaily(entries) {
+  const opening = settings.openings[month] ?? 0;
+  const balances = dailyBalances(entries, month, opening);
+  const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
+  if (document.activeElement !== get("opening")) get("opening").value = opening / 100;
+  const lowLabel = "Saldo mínimo " + money(lowest.balance) + " · " + shortDate.format(new Date(lowest.date));
+  get("daily-summary").textContent = lowest.balance < 0 ? "Riesgo de saldo negativo · " + lowLabel : lowLabel;
+  const maximum = Math.max(1, ...balances.map((day) => Math.abs(day.balance)));
+  const rows = [];
+  const bars = balances.map(({ date, change, balance }) => {
+    const label = shortDate.format(new Date(date));
+    const row = element("tr");
+    row.append(element("td", label), element("td", money(change)), element("td", money(balance), balance < 0 ? "negative-text" : ""));
+    rows.push(row);
+    const button = element("button", undefined, balance < 0 ? "negative" : "");
+    button.title = label + " · " + money(balance);
+    button.setAttribute("aria-label", button.title);
+    const bar = element("i");
+    bar.style.height = Math.abs(balance) / maximum * 49 + "%";
+    bar.style[balance < 0 ? "top" : "bottom"] = "50%";
+    button.append(bar);
+    button.onclick = () => { get("daily-summary").textContent = button.title + " · Flujo neto " + money(change); };
+    return button;
+  });
+  get("daily-rows").replaceChildren(...rows);
+  get("daily-chart").replaceChildren(...bars);
+}
+
+let activeCard = null;
+const cardForm = get("card-form");
+function editCard(card = null) {
+  activeCard = card;
+  cardForm.reset();
+  get("card-title").textContent = card ? "Editar tarjeta" : "Nueva tarjeta";
+  get("card-delete").hidden = !card;
+  if (card) for (const key of ["name", "closing", "due"]) cardForm.elements.namedItem(key).value = card[key];
+  get("card-editor").showModal();
+}
+
+function renderSettings() {
+  get("lead").value = settings.lead;
+  get("email-alerts").checked = settings.emailAlerts;
+  const cards = settings.cards.map((card) => {
+    const row = element("div", undefined, "alert");
+    const text = element("div");
+    text.append(element("strong", card.name), element("small", "Cierra el " + card.closing + " · Vence el " + card.due));
+    const edit = element("button", "Editar");
+    edit.onclick = () => editCard(card);
+    row.append(text, edit);
+    return row;
+  });
+  get("cards").replaceChildren(...(cards.length ? cards : [element("p", "Todavía no agregaste tarjetas.")]));
+}
+
+get("opening").onchange = ({ target }) => {
+  if (!target.reportValidity()) return;
+  saveSettings({ ...settings, openings: { ...settings.openings, [month]: Math.round(Number(target.value) * 100) } });
+};
+get("lead").onchange = ({ target }) => {
+  if (!target.value || !target.reportValidity()) { target.value = settings.lead; return; }
+  if (saveSettings({ ...settings, lead: Number(target.value) })) notify();
+};
+get("email-alerts").onchange = ({ target }) => {
+  if (!saveSettings({ ...settings, emailAlerts: target.checked })) target.checked = settings.emailAlerts;
+};
+get("add-card").onclick = () => editCard();
+get("card-close").onclick = () => get("card-editor").close();
+get("card-delete").onclick = () => {
+  if (confirm("¿Eliminar esta tarjeta? Las compras cargadas conservan su calendario.") &&
+      saveSettings({ ...settings, cards: settings.cards.filter((card) => card.id !== activeCard.id) })) get("card-editor").close();
+};
+cardForm.onsubmit = (event) => {
+  event.preventDefault();
+  const data = new FormData(cardForm);
+  const name = data.get("name").trim();
+  if (!name) { toast("Ingresá un nombre para la tarjeta."); return; }
+  const card = { id: activeCard?.id ?? crypto.randomUUID(), name, closing: Number(data.get("closing")), due: Number(data.get("due")) };
+  const cards = activeCard ? settings.cards.map((item) => item.id === card.id ? card : item) : [...settings.cards, card];
+  if (saveSettings({ ...settings, cards })) get("card-editor").close();
+};
+
+highlightNav();
+render();
+notify();
+cloud = connectCloud({
+  get, toast,
+  read: () => ({ records, settings }),
+  restore: (state) => {
+    localStorage.setItem(storageKey, JSON.stringify(state.records));
+    localStorage.setItem(settingsKey, JSON.stringify(state.settings));
+    records = state.records;
+    settings = { ...defaultSettings, ...state.settings };
+    render();
+  },
+});

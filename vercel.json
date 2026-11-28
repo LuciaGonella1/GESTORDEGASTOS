@@ -1,0 +1,6 @@
+{
+  "framework": "vite",
+  "crons": [
+    { "path": "/api/reminders", "schedule": "0 12 * * *" }
+  ]
+}

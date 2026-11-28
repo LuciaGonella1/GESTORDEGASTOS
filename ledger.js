@@ -1,0 +1,86 @@
+export const DAY = 86400000;
+
+export function dateKey(date = new Date()) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0")).join("-");
+}
+
+export function shiftMonth(key, offset) {
+  const [year, month, day] = key.split("-").map(Number);
+  const end = new Date(Date.UTC(year, month + offset, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + offset, Math.min(day, end)))
+    .toISOString().slice(0, 10);
+}
+
+export function daysUntil(date, today) {
+  return (Date.parse(date) - Date.parse(today)) / DAY;
+}
+
+export function occurrences(records) {
+  return records.flatMap((record) => {
+    const base = Math.floor(record.amount / record.count);
+    const remainder = record.amount % record.count;
+    const firstDue = record.card ? cardDueDate(record.date, record.card.closing, record.card.due) : record.date;
+    return Array.from({ length: record.repeat ?? record.count }, (_, index) => ({
+      ...record,
+      amount: base + Number(index < remainder),
+      date: record.card
+        ? dayInMonth(shiftMonth(firstDue, index).slice(0, 7), record.card.due)
+        : shiftMonth(record.date, index),
+      index,
+      settled: record.paid.includes(index),
+    }));
+  }).sort((left, right) => left.date.localeCompare(right.date));
+}
+
+export function totals(entries, month) {
+  const result = { income: 0, expense: 0 };
+  for (const entry of entries) {
+    if (entry.date.startsWith(month)) result[entry.type] += entry.amount;
+  }
+  return result;
+}
+
+export function paymentStatus(entry, today, lead = 7) {
+  if (entry.settled) return ["paid", entry.type === "income" ? "Cobrado" : "Pagado"];
+  const days = daysUntil(entry.date, today);
+  if (days < 0) return ["late", "Vencido"];
+  if (days <= lead) return ["soon", days === 0 ? "Vence hoy" : "Próximo"];
+  return ["pending", "Pendiente"];
+}
+
+export function cardDueDate(purchase, closingDay, dueDay) {
+  const purchaseMonth = purchase.slice(0, 7);
+  const cutoff = dayInMonth(purchaseMonth, closingDay);
+  const cycle = shiftMonth(purchaseMonth + "-01", purchase > cutoff ? 1 : 0).slice(0, 7);
+  const due = dayInMonth(cycle, dueDay);
+  return due > dayInMonth(cycle, closingDay)
+    ? due
+    : dayInMonth(shiftMonth(cycle + "-01", 1).slice(0, 7), dueDay);
+}
+
+function dayInMonth(month, day) {
+  const last = new Date(Date.parse(shiftMonth(month + "-01", 1)) - DAY).getUTCDate();
+  return month + "-" + String(Math.min(last, day)).padStart(2, "0");
+}
+
+export function dailyBalances(entries, month, opening) {
+  const changes = new Map();
+  for (const entry of entries) {
+    if (!entry.date.startsWith(month)) continue;
+    const signed = entry.type === "income" ? entry.amount : -entry.amount;
+    changes.set(entry.date, (changes.get(entry.date) ?? 0) + signed);
+  }
+  const days = Number(dayInMonth(month, 31).slice(-2));
+  let balance = opening;
+  return Array.from({ length: days }, (_, index) => {
+    const date = dayInMonth(month, index + 1);
+    const change = changes.get(date) ?? 0;
+    balance += change;
+    return { date, change, balance };
+  });
+}
+
+export function reminderEntries(entries, today, lead) {
+  return entries.filter((entry) => entry.type === "expense" && !entry.settled && daysUntil(entry.date, today) <= lead);
+}
