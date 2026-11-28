@@ -2,43 +2,54 @@
 <html lang="es-AR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7f5"><title>Balance · Gestor de gastos</title><link rel="stylesheet" href="styles.css"><script type="module" src="app.js"></script></head>
 <body>
-<aside class="rail">
-  <a class="brand" href="#inicio"><span>↗</span> balance<span class="dot">.</span></a>
-  <nav aria-label="Principal"><a href="#inicio">▦ <span>Resumen</span></a><a href="#movimientos">↕ <span>Movimientos</span></a><a href="#vencimientos">◷ <span>Vencimientos</span></a><a href="#saldo-diario">↝ <span>Saldo diario</span></a><a href="#ajustes">⚙ <span>Ajustes</span></a></nav>
-  <div class="rail-bottom"><span class="avatar">B</span><div>Mi espacio<small>Finanzas personales</small></div></div>
-</aside>
 <main id="inicio">
-  <header><div><h1>Resumen financiero</h1><p>Consultá tus movimientos y anticipá los próximos pagos.</p></div><button id="add" class="primary">＋ Nuevo movimiento</button></header>
+  <header class="topbar">
+    <a class="brand" href="#inicio"><span aria-hidden="true">↗</span> Balance</a>
+    <button id="open-settings" class="quiet" type="button">Ajustes</button>
+  </header>
+  <div class="page-heading"><h1>Mi mes</h1></div>
   <section class="period" aria-label="Período"><div class="month"><button id="prev" aria-label="Mes anterior">‹</button><strong id="month"></strong><button id="next" aria-label="Mes siguiente">›</button></div><button id="today" class="quiet">Ir a este mes</button><span id="period-label" class="badge"></span></section>
   <section class="metrics" aria-label="Totales del mes">
-    <article><span class="tile green">↙</span><span>Ingresos</span><strong id="income"></strong></article>
-    <article><span class="tile orange">↗</span><span>Egresos</span><strong id="expenses"></strong></article>
-    <article class="balance"><span class="tile">≈</span><span>Saldo previsto del mes</span><strong id="balance"></strong></article>
+    <article><span>Ingresos</span><strong id="income"></strong></article>
+    <article><span>Gastos</span><strong id="expenses"></strong></article>
+    <article class="balance"><span>Saldo previsto</span><strong id="balance"></strong></article>
   </section>
-  <section class="overview">
-    <article class="panel"><h2>Flujo de dinero</h2><p>Cobros y pagos por mes, incluidos los pendientes.</p><div class="legend"><span>Ingresos</span><span>Egresos</span></div><figure id="chart"></figure></article>
-    <article class="panel" id="vencimientos"><h2>Próximos vencimientos</h2><p><span id="alert-window"></span></p><div id="alerts"></div><button id="notifications" class="quiet">Activar avisos del navegador</button></article>
-  </section>
-  <section class="panel extra" id="saldo-diario">
-  <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
-  <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div>
-  <div id="daily-chart" class="daily-chart"></div>
-  <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
-</section>
-<section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos del mes</h2><p id="count"></p></div><label class="filter">Mostrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Egresos</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Movimiento</th><th>Fecha</th><th>Estado</th><th>Monto</th><th>Acciones</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-  <section class="panel extra" id="ajustes">
-    <h2>Ajustes</h2>
+  <div class="quick-actions" aria-label="Agregar movimiento">
+    <button id="add" class="primary" type="button">＋ Agregar gasto</button>
+    <button id="add-income" type="button">＋ Agregar ingreso</button>
+  </div>
+  <details class="panel extra" id="vencimientos">
+    <summary><span>Pagos por revisar <span id="alert-count" class="badge"></span></span></summary>
+    <p id="alert-window"></p><div id="alerts"></div>
+  </details>
+  <section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos <span id="count" class="badge"></span></h2></div><label class="filter">Filtrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Movimiento</th><th>Fecha</th><th>Estado</th><th>Monto</th><th>Acciones</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+
+  <details class="panel extra" id="proyeccion">
+    <summary>Ver proyección</summary>
+    <div class="projection-content">
+      <h2>Ingresos y gastos por mes</h2>
+      <div class="legend"><span>Ingresos</span><span>Gastos</span></div><figure id="chart"></figure>
+      <section class="panel extra" id="saldo-diario">
+        <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
+        <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div>
+        <div id="daily-chart" class="daily-chart"></div>
+        <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
+      </section>
+    </div>
+  </details>
+  <details class="panel extra" id="ajustes">
+    <summary>Ajustes</summary>
     <div class="settings">
       <div><h3>Tarjetas</h3><div id="cards"></div><button id="add-card" type="button">＋ Agregar tarjeta</button></div>
       <div><h3>Recordatorios</h3><label>Días de anticipación <input id="lead" type="number" min="0" max="30" step="1"></label>
-      <p id="cloud-status" role="status"></p><form id="login" hidden><label>Correo <input name="email" type="email" required></label><button>Enviarme un enlace</button></form>
+      <button id="notifications" class="quiet" type="button">Activar avisos del navegador</button><p id="cloud-status" role="status"></p><form id="login" hidden><label>Correo <input name="email" type="email" required></label><button>Enviarme un enlace</button></form>
       <div id="cloud-options" hidden><label class="checkbox"><input id="email-alerts" type="checkbox"> Recibir recordatorios por correo con la app cerrada</label><button id="upload-local" type="button" hidden>Subir datos de este navegador</button><button id="download-cloud" type="button" hidden>Cargar datos de la nube</button><button id="logout" type="button">Cerrar sesión</button></div></div>
     </div>
-  </section>
+  </details>
   <footer id="storage-label">Prototipo · Moneda ARS · Datos guardados en este navegador</footer>
 </main>
-<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input name="title" required maxlength="100"></label><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Primer vencimiento o fecha de cobro<input name="date" type="date" required></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
+<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
   <label id="card-label" hidden>Tarjeta<select name="cardId"></select></label>
   <label id="recurrence-label">Repetir mensualmente<input name="repeat" type="number" min="1" max="120" value="1" required></label>
-</div><p id="series-help"></p><p id="quote" aria-live="polite"></p><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> Ya está pagado o cobrado</label><p id="form-error" role="alert"></p><div class="form-actions"><button type="button" id="remove" class="danger" hidden>Eliminar movimiento</button><button class="primary" type="submit">Guardar</button></div></form></dialog><dialog id="card-editor"><form id="card-form"><div class="dialog-head"><h2 id="card-title">Nueva tarjeta</h2><button type="button" id="card-close" aria-label="Cerrar">×</button></div><label>Nombre<input name="name" maxlength="60" required></label><div class="fields"><label>Día de cierre<input name="closing" type="number" min="1" max="31" required></label><label>Día de vencimiento<input name="due" type="number" min="1" max="31" required></label></div><p>Las compras en el día de cierre entran en ese resumen. Si el mes es más corto, se toma el último día.</p><div class="form-actions"><button type="button" id="card-delete" class="danger" hidden>Eliminar tarjeta</button><button type="submit" class="primary">Guardar tarjeta</button></div></form></dialog><div id="toast" role="status"></div>
+</div></details><p id="series-help"></p><p id="quote" aria-live="polite"></p><p id="form-error" role="alert"></p><div class="form-actions"><button type="button" id="remove" class="danger" hidden>Eliminar movimiento</button><button class="primary" type="submit">Guardar</button></div></form></dialog><dialog id="card-editor"><form id="card-form"><div class="dialog-head"><h2 id="card-title">Nueva tarjeta</h2><button type="button" id="card-close" aria-label="Cerrar">×</button></div><label>Nombre<input name="name" maxlength="60" required></label><div class="fields"><label>Día de cierre<input name="closing" type="number" min="1" max="31" required></label><label>Día de vencimiento<input name="due" type="number" min="1" max="31" required></label></div><p>Las compras en el día de cierre entran en ese resumen. Si el mes es más corto, se toma el último día.</p><div class="form-actions"><button type="button" id="card-delete" class="danger" hidden>Eliminar tarjeta</button><button type="submit" class="primary">Guardar tarjeta</button></div></form></dialog><div id="toast" role="status"></div>
 </body></html>

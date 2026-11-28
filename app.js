@@ -126,45 +126,54 @@ function renderChart(entries) {
 function renderAlerts(entries, today) {
   get("alert-window").textContent = settings.lead ? "Pagos atrasados y de los próximos " + settings.lead + " días." : "Pagos atrasados y de hoy.";
   const alerts = alertEntries(entries, today);
+  get("alert-count").textContent = alerts.length;
+  get("alert-count").classList.toggle("soon", alerts.length > 0);
   const items = alerts.map((entry) => {
     const row = element("div", undefined, "alert");
     const description = element("div");
     description.append(element("strong", entry.title + (entry.count > 1 ? " · Cuota " + (entry.index + 1) : "")),
       element("small", shortDate.format(new Date(entry.date)) + " · " + money(entry.amount)));
-    row.append(description, badge(entry, today));
+    const actions = element("div", undefined, "row-actions alert-actions");
+    actions.append(badge(entry, today), paymentButton(entry));
+    row.append(description, actions);
     return row;
   });
   get("alerts").replaceChildren(...(items.length ? items : [element("p", "Estás al día. No hay pagos próximos.", "empty")]));
+}
+
+function paymentButton(entry) {
+  const label = entry.settled ? "Reabrir" : entry.type === "income" ? "Marcar cobrado" : "Marcar pagado";
+  const button = element("button", label);
+  button.onclick = () => {
+    const next = records.map((record) => record.id === entry.id
+      ? { ...record, paid: entry.settled ? record.paid.filter((index) => index !== entry.index) : [...record.paid, entry.index] }
+      : record);
+    if (save(next)) toast("Estado actualizado");
+  };
+  return button;
 }
 
 function renderRows(entries, today) {
   const current = entries.filter((entry) => entry.date.startsWith(month));
   const filter = get("filter").value;
   const visible = current.filter((entry) => filter === "all" || entry.type === filter || (filter === "pending" && !entry.settled));
-  get("count").textContent = visible.length + " de " + current.length + " movimientos";
+  get("count").textContent = filter === "all" ? current.length : visible.length + " de " + current.length;
   const rows = visible.map((entry) => {
     const row = element("tr");
-    const description = element("td");
+    const description = element("td", undefined, "movement-name");
     const subtitle = [entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
-    const status = element("td");
+    const status = element("td", undefined, "movement-status");
     status.append(badge(entry, today));
-    const actions = element("td");
+    const actions = element("td", undefined, "movement-actions");
     const buttons = element("div", undefined, "row-actions");
     const edit = element("button", "Editar");
     edit.onclick = () => openEditor(records.find((record) => record.id === entry.id));
-    const toggle = element("button", entry.settled ? "Reabrir" : entry.type === "income" ? "Cobrar" : "Pagar");
-    toggle.onclick = () => {
-      const next = records.map((record) => record.id === entry.id
-        ? { ...record, paid: entry.settled ? record.paid.filter((index) => index !== entry.index) : [...record.paid, entry.index] }
-        : record);
-      if (save(next)) toast("Estado actualizado");
-    };
-    buttons.append(edit, toggle);
+    buttons.append(paymentButton(entry), edit);
     actions.append(buttons);
-    row.append(description, element("td", shortDate.format(new Date(entry.date))), status,
-      element("td", (entry.type === "income" ? "+" : "−") + money(entry.amount), entry.type === "income" ? "positive" : ""), actions);
+    row.append(description, element("td", shortDate.format(new Date(entry.date)), "movement-date"), status,
+      element("td", (entry.type === "income" ? "+" : "−") + money(entry.amount), entry.type === "income" ? "movement-amount positive" : "movement-amount"), actions);
     return row;
   });
   if (!rows.length) {
@@ -205,7 +214,10 @@ function syncForm() {
     field(name).disabled = !show;
   }
   const card = supportsInstallments ? selectedCard() : null;
-  field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : "Primer vencimiento o fecha de cobro";
+  const income = field("type").value === "income";
+  if (!editing) get("form-title").textContent = income ? "Agregar ingreso" : "Agregar gasto";
+  field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : income ? "Fecha de cobro" : "Vencimiento";
+  get("settled-text").textContent = income ? "Ya lo cobré" : "Ya lo pagué";
   const count = supportsInstallments ? Number(field("count").value) : 1;
   const repeat = supportsInstallments ? 1 : Number(field("repeat").value);
   get("settled-label").hidden = count > 1 || repeat > 1;
@@ -230,9 +242,11 @@ function selectedCard() {
   return settings.cards.find((card) => card.id === id);
 }
 
-function openEditor(record) {
+function openEditor(record, type = "expense") {
   editing = record ?? null;
   form.reset();
+  field("type").value = type;
+  get("movement-options").open = Boolean(editing?.card || editing?.count > 1 || editing?.repeat > 1);
   get("form-title").textContent = editing ? "Editar movimiento" : "Nuevo movimiento";
   get("form-error").textContent = "";
   get("remove").hidden = !editing;
@@ -254,6 +268,9 @@ function openEditor(record) {
 }
 
 form.addEventListener("input", syncForm);
+form.addEventListener("invalid", (event) => {
+  if (event.target.closest("#movement-options")) get("movement-options").open = true;
+}, true);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
@@ -276,6 +293,7 @@ form.addEventListener("submit", (event) => {
     if (!editing || record.date !== editing.date || record.card !== (editing.card ?? null)) {
       month = occurrences([record])[0].date.slice(0, 7);
     }
+    get("filter").value = "all";
     render();
     get("editor").close();
     toast("Movimiento guardado");
@@ -322,18 +340,18 @@ get("notifications").onclick = async () => {
 };
 
 get("add").onclick = () => openEditor();
+get("add-income").onclick = () => openEditor(null, "income");
+get("open-settings").onclick = () => {
+  const settingsPanel = get("ajustes");
+  settingsPanel.open = true;
+  settingsPanel.scrollIntoView({ block: "start" });
+  settingsPanel.querySelector("summary").focus({ preventScroll: true });
+};
 get("close").onclick = () => get("editor").close();
 get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7); render(); };
 get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
 get("today").onclick = () => { month = dateKey().slice(0, 7); render(); };
 get("filter").onchange = render;
-function highlightNav() {
-  for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === (location.hash || "#inicio")) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
-  }
-}
-window.addEventListener("hashchange", highlightNav);
 window.addEventListener("focus", () => { render(); notify(); });
 setInterval(() => { render(); notify(); }, 60000);
 function renderDaily(entries) {
@@ -417,7 +435,6 @@ cardForm.onsubmit = (event) => {
   if (saveSettings({ ...settings, cards })) get("card-editor").close();
 };
 
-highlightNav();
 render();
 notify();
 cloud = connectCloud({
