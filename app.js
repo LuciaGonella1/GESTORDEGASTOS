@@ -1,3 +1,4 @@
+import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
 import { parseMovements } from "./csv.js";
@@ -46,7 +47,7 @@ let records;
 const settingsKey = "balance.settings.v2";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, lead: 7, emailAlerts: false,
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, lead: 7, emailAlerts: false,
 };
 let accountView = "";
 let activeView = "ledger";
@@ -107,12 +108,21 @@ function alertEntries(entries, today) {
   return reminderEntries(entries, today, settings.lead);
 }
 
-function saveSettings(next) {
+function saveSettings(next, nextRecords = records) {
   try {
     localStorage.setItem(settingsKey, JSON.stringify(next));
+    if (nextRecords !== records) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextRecords));
+      } catch (error) {
+        localStorage.setItem(settingsKey, JSON.stringify(settings));
+        throw error;
+      }
+    }
     settings = next;
+    records = nextRecords;
   } catch {
-    toast("No se pudieron guardar los ajustes.");
+    toast("No se pudieron guardar los cambios.");
     return false;
   }
   cloud?.changed();
@@ -468,6 +478,10 @@ form.addEventListener("submit", (event) => {
   const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid, installmentPayments };
   delete record.cardId;
   delete record.settled;
+  if (record.type === "expense" && editing?.householdItemId) {
+    record.householdItemId = editing.householdItemId;
+    record.householdListId = editing.householdListId;
+  }
   const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];
   if (save(next)) {
     if (accountView) accountView = record.accountId;
@@ -536,11 +550,159 @@ const views = {
   household: { panel: "household-view", button: "open-household", title: "household-title" },
   settings: { panel: "ajustes", button: "open-settings", title: "settings-title" },
 };
+function localHousehold(id) {
+  return {
+    items: settings.householdItems[id] ?? (settings.householdStarterCleared ? [] : householdStarter),
+    budgets: settings.householdBudgets[id] ?? {},
+  };
+}
+
+const sharing = connectHouseholdSharing({
+  get, element, toast,
+  call: (...args) => cloud.household(...args),
+  readLocal: () => localHousehold(accountView),
+  changed: () => { if (activeView === "household") renderNavigation(); },
+});
+
+function householdData(id) {
+  const shared = sharing.list();
+  return { ...(shared?.state ?? localHousehold(id)), version: shared?.revision ?? null };
+}
+
+async function writeHousehold(id, next, version, nextRecords = records) {
+  if (!sharing.canWrite() || version !== householdData(id).version) {
+    toast("Actualizá la lista y volvé a abrir el formulario.");
+    return false;
+  }
+  if (version) {
+    const priorRecords = records;
+    if (!await sharing.save(next, version)) return false;
+    if (nextRecords !== priorRecords && (records !== priorRecords || !save(nextRecords))) {
+      toast("La lista se actualizó, pero el gasto no se guardó. Abrí Vincular gasto para reintentar.");
+      return false;
+    }
+    return true;
+  }
+  return saveSettings({
+    ...settings,
+    householdItems: { ...settings.householdItems, [id]: next.items },
+    householdBudgets: { ...settings.householdBudgets, [id]: next.budgets },
+  }, nextRecords);
+}
+
 const household = connectHousehold({
   get, element, money, toast,
-  read: (id) => settings.householdItems[id] ?? (settings.householdStarterCleared ? [] : householdStarter),
-  write: (id, items) => saveSettings({ ...settings, householdItems: { ...settings.householdItems, [id]: items } }),
+  read: householdData,
+  write: writeHousehold,
+  purchase: openHouseholdPurchase,
+  linked: (id) => records.some((record) => isHouseholdExpenseLinked(record, id, accountView)),
 });
+
+function householdListId(id) {
+  return sharing.list()?.id ?? id;
+}
+
+function isHouseholdExpenseLinked(record, itemId, account) {
+  return record.householdItemId === itemId && (record.householdListId === householdListId(account) ||
+    (sharing.list()?.is_owner && record.householdListId === account));
+}
+
+const purchaseForm = get("household-purchase-form");
+const purchaseField = (name) => purchaseForm.elements.namedItem(name);
+let purchaseSelection;
+let purchaseSaving = false;
+
+function syncPurchase() {
+  const link = purchaseField("mode").value === "link";
+  get("household-link-field").hidden = !link;
+  purchaseField("expense").disabled = !link;
+  purchaseField("expense").required = link;
+  get("household-new-fields").hidden = link;
+  for (const key of ["account", "amount", "date", "count", "card"]) purchaseField(key).disabled = link;
+  get("household-purchase-date").textContent = Number(purchaseField("count").value) > 1 && !purchaseField("card").value
+    ? "Primer vencimiento" : "Fecha de compra";
+}
+
+function openHouseholdPurchase(id, item, version) {
+  purchaseSelection = { id, item, version, listId: householdListId(id) };
+  purchaseForm.reset();
+  get("household-purchase-name").textContent = item.name;
+  get("household-purchase-error").textContent = "";
+  purchaseField("account").replaceChildren(...settings.accounts.map((account) => new Option(account.name, account.id)));
+  purchaseField("account").value = id;
+  purchaseField("card").replaceChildren(new Option("Sin tarjeta configurada", ""),
+    ...settings.cards.map((card) => new Option(card.name, card.id)));
+  const expenses = records.filter((record) => record.type === "expense" && !record.householdItemId)
+    .sort((left, right) => right.date.localeCompare(left.date));
+  purchaseField("expense").replaceChildren(new Option(expenses.length ? "Elegí un gasto" : "No hay gastos sin vincular", ""),
+    ...expenses.map((record) => new Option(
+      [record.date, record.title, money(record.amount), accountName(record)].filter(Boolean).join(" · "), record.id)));
+  purchaseField("mode").options[1].disabled = !expenses.length;
+  purchaseField("mode").value = item.status === "owned" && expenses.length ? "link" : "new";
+  purchaseField("amount").value = item.price === null ? "" : item.price / 100;
+  purchaseField("date").value = dateKey();
+  syncPurchase();
+  get("household-purchase-editor").showModal();
+}
+
+get("household-purchase-close").onclick = () => get("household-purchase-editor").close();
+purchaseForm.onchange = syncPurchase;
+purchaseForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (purchaseSaving) return;
+  const { id, item, version, listId } = purchaseSelection;
+  const { items, budgets } = householdData(id);
+  const error = get("household-purchase-error");
+  error.textContent = "";
+  if (!items.some((entry) => entry.id === item.id) || householdListId(id) !== listId ||
+      records.some((record) => isHouseholdExpenseLinked(record, item.id, id))) {
+    error.textContent = "Este artículo cambió o ya tiene un gasto vinculado. Volvé a abrir la lista.";
+    return;
+  }
+
+  const data = Object.fromEntries(new FormData(purchaseForm));
+  const association = { householdItemId: item.id, householdListId: listId };
+  let expense;
+  let nextRecords;
+  if (data.mode === "link") {
+    expense = records.find((record) => record.id === data.expense && record.type === "expense" && !record.householdItemId);
+    if (!expense) {
+      error.textContent = "Elegí un gasto que todavía no esté vinculado.";
+      return;
+    }
+    nextRecords = records.map((record) => record.id === expense.id ? { ...record, ...association } : record);
+  } else {
+    const amount = Math.round(Number(data.amount) * 100);
+    const count = Number(data.count);
+    const card = settings.cards.find((entry) => entry.id === data.card) ?? null;
+    if (!Number.isSafeInteger(amount) || !Number.isInteger(count) || count < 1 || count > 60 ||
+        amount < count || amount > 99999999999 || !settings.accounts.some((account) => account.id === data.account) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
+      error.textContent = "Revisá la cuenta, la fecha y el importe. Cada cuota debe ser de al menos un centavo.";
+      return;
+    }
+    expense = {
+      id: crypto.randomUUID(), type: "expense", title: item.name, category: item.section,
+      accountId: data.account, amount, date: data.date, count, card,
+      method: card || count > 1 ? "Tarjeta de crédito" : "", note: "",
+      paid: count === 1 && !card ? [0] : [], ...association,
+    };
+    nextRecords = [...records, expense];
+  }
+  purchaseSaving = true;
+  const submit = purchaseForm.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    const nextItems = items.map((entry) => entry.id === item.id ? { ...entry, status: "owned", price: expense.amount } : entry);
+    if (await writeHousehold(id, { items: nextItems, budgets }, version, nextRecords)) {
+      get("household-purchase-editor").close();
+      toast(data.mode === "link" ? "Compra y gasto vinculados" : "Compra guardada en la lista y el Gestor");
+    } else error.textContent = "Revisá la lista antes de reintentar.";
+  } finally {
+    purchaseSaving = false;
+    submit.disabled = false;
+  }
+};
 
 function renderNavigation() {
   const account = settings.accounts.find((item) => item.id === accountView);
@@ -552,7 +714,10 @@ function renderNavigation() {
     if (activeView === view) get(button).setAttribute("aria-current", "page");
     else get(button).removeAttribute("aria-current");
   }
-  if (activeView === "household") household.render(accountView);
+  if (activeView === "household") {
+    sharing.render();
+    household.render(accountView);
+  }
 }
 
 function setSidebar(open, focusMenu = false) {
@@ -576,6 +741,7 @@ for (const [view, { button, title }] of Object.entries(views)) {
     activeView = view;
     setSidebar(false);
     renderNavigation();
+    if (view === "household") void sharing.refresh();
     get(title).focus();
   };
 }
@@ -584,8 +750,16 @@ get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7);
 get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
 get("today").onclick = () => { month = dateKey().slice(0, 7); render(); };
 get("filter").onchange = render;
-window.addEventListener("focus", () => { render(); notify(); });
+window.addEventListener("focus", () => {
+  render();
+  notify();
+  if (activeView === "household" && !document.querySelector("dialog[open]")) void sharing.refresh();
+});
 setInterval(() => { render(); notify(); }, 60000);
+setInterval(() => {
+  if (activeView === "household" && document.visibilityState === "visible" &&
+      !document.querySelector("dialog[open]")) void sharing.refresh();
+}, 15000);
 function openingFor(id) {
   return id === primaryAccount.id ? settings.openings[month] ?? 0 : settings.accountOpenings[id]?.[month] ?? 0;
 }
@@ -897,6 +1071,7 @@ render();
 notify();
 cloud = connectCloud({
   get, toast,
+  onHouseholdSession: (id) => sharing.session(id),
   onTheme: (theme, signedIn) => {
     signedInForTheme = signedIn;
     applyTheme(signedIn ? theme : guestTheme());

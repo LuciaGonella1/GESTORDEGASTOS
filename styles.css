@@ -313,3 +313,17 @@ dialog {
   .daily-chart { grid-auto-columns: minmax(44px, 1fr); }
   .daily-scroll-hint { display: block; }
 }
+
+.household-sharing { margin-bottom: 12px; }
+.household-sharing form { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.household-sharing form label { flex: 1 1 180px; }
+.household-sharing > button { margin-top: 8px; }
+.household-section-heading, .household-item-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.household-section-heading { justify-content: space-between; }
+.household-item-actions { justify-content: flex-end; }
+#household-purchase-error { color: #972e2b; }
+.household-item-actions .badge { align-self: center; }
+@media (max-width: 620px) {
+  .household-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .household-item-actions { grid-column: 1 / -1; }
+}

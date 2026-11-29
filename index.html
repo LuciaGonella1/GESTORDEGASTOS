@@ -70,6 +70,17 @@
         <h1 id="household-title" tabindex="-1">Cosas del hogar</h1>
         <button id="household-add" class="primary" type="button">＋ Agregar artículo</button>
       </header>
+      <details class="panel household-sharing">
+        <summary>Compartir lista</summary>
+        <p id="household-sharing-status" role="status">Iniciá sesión en Ajustes para invitar a otra persona.</p>
+        <form id="household-invite" hidden>
+          <label>Correo de la otra persona<input name="email" type="email" maxlength="254" required></label>
+          <button type="submit">Invitar</button>
+        </form>
+        <div id="household-invitations"></div>
+        <button id="household-unshare" class="danger" type="button" hidden></button>
+        <button id="household-refresh" type="button" hidden>Actualizar lista</button>
+      </details>
       <div class="household-summary" aria-label="Resumen de artículos">
         <div class="panel"><h2>Ya tengo</h2><p id="household-owned"></p></div>
         <div class="panel"><h2>Me falta</h2><p id="household-pending"></p></div>
@@ -109,12 +120,38 @@
       <label>Estado<select name="status"><option value="pending">Me falta</option><option value="owned">Ya lo tengo</option></select></label>
     </div>
     <datalist id="household-sections"></datalist>
+    <label>Prioridad<select name="priority"><option value="normal">Normal</option><option value="soon">Comprar pronto</option><option value="later">Puede esperar</option></select></label>
     <label><span id="household-price-label">Precio estimado (ARS)</span><input name="price" type="number" min="0" max="999999999.99" step="0.01" placeholder="Opcional"></label>
     <p id="household-error" role="alert"></p>
     <div class="form-actions">
       <button id="household-delete" type="button" class="danger" hidden>Eliminar artículo</button>
       <button class="primary" type="submit">Guardar artículo</button>
     </div>
+  </form>
+</dialog>
+<dialog id="household-budget-editor" aria-labelledby="household-budget-title">
+  <form id="household-budget-form">
+    <div class="dialog-head"><h2 id="household-budget-title">Presupuesto</h2><button id="household-budget-close" type="button" aria-label="Cerrar">×</button></div>
+    <label>Presupuesto (ARS)<input name="budget" type="number" min="0" max="999999999.99" step="0.01" placeholder="Sin límite" autofocus></label>
+    <p>Dejá el campo vacío para quitar el presupuesto de esta sección.</p>
+    <div class="form-actions"><button class="primary" type="submit">Guardar presupuesto</button></div>
+  </form>
+</dialog>
+<dialog id="household-purchase-editor" aria-labelledby="household-purchase-title">
+  <form id="household-purchase-form">
+    <div class="dialog-head"><h2 id="household-purchase-title">Registrar compra</h2><button id="household-purchase-close" type="button" aria-label="Cerrar">×</button></div>
+    <p id="household-purchase-name"></p>
+    <label>En el Gestor<select name="mode"><option value="new">Registrar un gasto nuevo</option><option value="link">Vincular un gasto existente</option></select></label>
+    <label id="household-link-field" hidden>Gasto<select name="expense"></select></label>
+    <div class="fields" id="household-new-fields">
+      <label>Cuenta<select name="account" required></select></label>
+      <label>Importe total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+      <label><span id="household-purchase-date">Fecha de compra</span><input name="date" type="date" min="1900-01-01" max="9900-12-31" required></label>
+      <label>Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label>
+      <label>Tarjeta<select name="card"></select></label>
+    </div>
+    <p id="household-purchase-error" role="alert"></p>
+    <div class="form-actions"><button class="primary" type="submit">Guardar compra</button></div>
   </form>
 </dialog>
 <dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><label id="movement-account" hidden>Cuenta<select name="accountId"></select></label><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option><option value="">Sin especificar</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
@@ -174,7 +211,7 @@
 <dialog id="reset-editor" aria-labelledby="reset-title">
   <form id="reset-form">
     <div class="dialog-head"><h2 id="reset-title">Reiniciar Balance</h2><button id="reset-close" type="button" aria-label="Cerrar">×</button></div>
-    <p>Se borrarán tus movimientos, cuentas, tarjetas, saldos y listas del hogar de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Esta acción es definitiva.</p>
+    <p>Se borrarán tus movimientos, cuentas, tarjetas, saldos y listas locales del hogar de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Si compartís una lista, podés gestionar ese acceso desde Cosas del hogar. Esta acción es definitiva.</p>
     <label>Escribí BORRAR para confirmar<input name="confirmation" pattern="BORRAR" required autocomplete="off"></label>
     <div class="form-actions"><button class="danger" type="submit">Borrar mis datos y empezar de cero</button></div>
   </form>

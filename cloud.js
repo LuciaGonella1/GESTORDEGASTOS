@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-export function connectCloud({ get, toast, read, restore, onTheme }) {
+export function connectCloud({ get, toast, read, restore, onTheme, onHouseholdSession }) {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const status = get("cloud-status");
@@ -49,6 +49,7 @@ export function connectCloud({ get, toast, read, restore, onTheme }) {
     }
     const version = ++sessionVersion;
     user = next;
+    onHouseholdSession(user?.id ?? null);
     active = false;
     dirty = false;
     revision = null;
@@ -152,6 +153,16 @@ export function connectCloud({ get, toast, read, restore, onTheme }) {
 
   return {
     changed() { if (active) { dirty = true; void sync(); } },
+    async household(action, target = null, payload = null, expected = null) {
+      if (!user) throw new Error("Sign in required");
+      const version = sessionVersion;
+      const result = action === "read"
+        ? await client.rpc("balance_household_snapshot")
+        : await client.rpc("balance_household_command", { action, target, payload, expected });
+      if (version !== sessionVersion) throw new Error("Session changed");
+      if (result.error) throw result.error;
+      return result.data;
+    },
     async setTheme(theme) {
       if (!user) return false;
       const version = sessionVersion;

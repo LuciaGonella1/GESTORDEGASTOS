@@ -28,3 +28,14 @@ Editar o eliminar una tarjeta afecta las compras futuras. Para actualizar una
 compra existente, elegí la tarjeta actualizada al editar el movimiento.
 El saldo diario parte del saldo inicial que ingreses para ese mes e incluye los
 movimientos previstos y los ya liquidados en la fecha registrada.
+
+## Lista compartida del hogar
+
+Aplicá también `supabase/household-sharing.sql` en el editor SQL de tu
+proyecto. La lista compartida requiere que ambas personas inicien sesión
+con su correo confirmado. En cada teléfono, seleccioná (o creá) la cuenta
+**Hogar** y abrí **Cosas del hogar → Compartir lista**. La invitación aparece
+dentro de la app para el correo indicado y vence en siete días.
+
+La lista compartida guarda artículos, precios, prioridades y presupuestos.
+Cada Gestor conserva sus propios movimientos y vínculos a gastos.
