@@ -39,3 +39,16 @@ dentro de la app para el correo indicado y vence en siete días.
 
 La lista compartida guarda artículos, precios, prioridades y presupuestos.
 Cada Gestor conserva sus propios movimientos y vínculos a gastos.
+
+## Sincronización personal entre dispositivos
+
+Usá el mismo correo de Balance en ambos dispositivos. Al iniciar sesión,
+Balance carga o guarda automáticamente la copia personal en Supabase.
+Cuando un dispositivo trae datos locales distintos de la copia en la nube,
+Ajustes permite combinarlos o usar los datos de la nube. Ambas opciones
+guardan un respaldo descargable de la copia local.
+
+Podés crear una contraseña después de iniciar sesión si querés usar ese
+correo y contraseña para abrir Balance en el otro dispositivo. El esquema
+habilita Realtime para los cambios de la copia personal. Balance también
+consulta periódicamente mientras está en primer plano.

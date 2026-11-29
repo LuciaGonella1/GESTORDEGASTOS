@@ -1129,12 +1129,29 @@ cloud = connectCloud({
     get("theme-scope").textContent = signedIn ? "Guardado en tu usuario." : "Guardado en este navegador.";
   },
   read: () => ({ records, settings }),
+  empty: { records: [], settings: defaultSettings },
+  normalize: (state) => JSON.parse(JSON.stringify({
+    records: withoutUntouchedExamples(state.records),
+    settings: { ...defaultSettings, ...state.settings },
+  })),
   restore: (state) => {
     const restored = withoutUntouchedExamples(state.records);
+    const nextSettings = { ...defaultSettings, ...state.settings };
+    const previousSelection = settings.accounts.find((account) => account.id === preferredAccount);
     localStorage.setItem(storageKey, JSON.stringify(restored));
-    localStorage.setItem(settingsKey, JSON.stringify(state.settings));
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify(nextSettings));
+    } catch (error) {
+      localStorage.setItem(storageKey, JSON.stringify(records));
+      throw error;
+    }
     records = restored;
-    settings = { ...defaultSettings, ...state.settings };
+    settings = nextSettings;
+    if (previousSelection && !settings.accounts.some((account) => account.id === preferredAccount)) {
+      const sameName = settings.accounts.find((account) =>
+        account.name.toLocaleLowerCase("es-AR") === previousSelection.name.toLocaleLowerCase("es-AR"));
+      if (sameName) rememberAccount(sameName.id);
+    }
     render();
   },
 });

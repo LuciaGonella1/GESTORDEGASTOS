@@ -33,3 +33,13 @@ $$;
 
 revoke all on function public.balance_reminder_accounts(uuid) from public, anon, authenticated;
 grant execute on function public.balance_reminder_accounts(uuid) to service_role;
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'balance_accounts'
+  ) then
+    alter publication supabase_realtime add table public.balance_accounts;
+  end if;
+end
+$$;

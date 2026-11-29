@@ -1,158 +1,255 @@
 import { createClient } from "@supabase/supabase-js";
+import { combineDeviceState, mergeState, sameState } from "./cloud-state.js";
 
-export function connectCloud({ get, toast, read, restore, onTheme, onHouseholdSession }) {
+const ownerKey = "balance.sync.owner.v1";
+const guestKey = "balance.sync.guest.v1";
+const profileKey = (id) => "balance.sync.profile.v1:" + id;
+const backupKey = (id) => "balance.sync.import-backup.v1:" + id;
+
+function readStored(key) {
+  return JSON.parse(localStorage.getItem(key));
+}
+
+export function connectCloud({ get, toast, read, restore, normalize, empty, onTheme, onHouseholdSession }) {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const status = get("cloud-status");
   if (!url || !key) {
-    status.textContent = "La sincronización y el correo requieren configurar Supabase y el servicio de correo.";
+    status.textContent = "La sincronización requiere configurar Supabase.";
     return null;
   }
 
   const client = createClient(url, key);
+  const emptyState = normalize(empty);
   let user = null;
-  let revision = null;
-  let owner = null;
-  let dirty = false;
-  let active = false;
-  let syncing = false;
+  let base = null;
+  let channel = null;
+  let busy = false;
+  let requested = false;
+  let initialized = false;
+  let usable = false;
   let sessionVersion = 0;
+  let initialChoice = "";
 
-  function showChoices(cloudExists) {
-    get("download-cloud").hidden = !cloudExists;
-    get("upload-local").hidden = cloudExists;
-    get("email-alerts").disabled = true;
+  function switchLocalUser(id) {
+    const oldOwner = localStorage.getItem(ownerKey);
+    if (oldOwner === id) return id ? readStored(profileKey(id))?.base ?? null : null;
+    const current = normalize(read());
+    const archived = id ? readStored(profileKey(id)) : null;
+    if (oldOwner) {
+      localStorage.setItem(profileKey(oldOwner), JSON.stringify({
+        base: readStored(profileKey(oldOwner))?.base ?? null,
+        snapshot: current,
+      }));
+    } else if (id) {
+      localStorage.setItem(guestKey, JSON.stringify(current));
+    }
+    if (oldOwner || archived) restore(id ? archived?.snapshot ?? emptyState : readStored(guestKey) ?? emptyState);
+    if (id) localStorage.setItem(ownerKey, id);
+    else localStorage.removeItem(ownerKey);
+    return archived?.base ?? null;
   }
 
-  async function fetchState(id) {
-    return client.from("balance_accounts").select("state,revision").eq("user_id", id).maybeSingle();
+  function showChoices(show) {
+    get("merge-device").hidden = !show;
+    get("download-cloud").hidden = !show;
+    get("email-alerts").disabled = show || !usable;
   }
 
-  function applyCloud(row) {
-    restore(row.state);
-    revision = row.revision;
-    owner = user.id;
-    active = true;
-    dirty = false;
-    get("download-cloud").hidden = true;
-    get("upload-local").hidden = true;
-    get("email-alerts").disabled = false;
-    get("storage-label").textContent = "Moneda ARS · Datos guardados en este navegador y sincronizados con Supabase";
-    status.textContent = "Sincronizado con tu cuenta.";
+  function showBackup() {
+    get("download-backup").hidden = !user || !localStorage.getItem(backupKey(user.id));
+  }
+
+  function adopt(id, confirmed, display) {
+    const current = normalize(read());
+    if (!sameState(current, display)) restore(display);
+    base = confirmed;
+    localStorage.setItem(profileKey(id), JSON.stringify({ base }));
+    initialChoice = "";
+    showChoices(false);
+    showBackup();
+    const dirty = !sameState(confirmed, display);
+    get("storage-label").textContent = dirty ? "Moneda ARS · Cambios pendientes de sincronizar"
+      : "Moneda ARS · Sincronizado entre dispositivos";
+    status.textContent = dirty ? "Guardando los cambios más recientes…" : "Sincronizado con tu cuenta.";
+    if (dirty) requested = true;
+  }
+
+  function pauseForConflict() {
+    showChoices(true);
+    status.textContent = "Este dispositivo y la nube tienen datos distintos. Elegí cómo continuar. Guardaremos una copia de los datos de este dispositivo.";
   }
 
   async function setUser(next) {
     onTheme(next?.user_metadata?.balance_theme, Boolean(next));
-    if (user?.id === next?.id && next) {
+    if (initialized && user?.id === next?.id) {
       user = next;
       return;
     }
-    const version = ++sessionVersion;
+    initialized = true;
+    sessionVersion++;
+    if (channel) void client.removeChannel(channel);
+    channel = null;
     user = next;
-    onHouseholdSession(user?.id ?? null);
-    active = false;
-    dirty = false;
-    revision = null;
+    base = null;
+    usable = false;
+    initialChoice = "";
     get("login").hidden = Boolean(user);
     get("cloud-options").hidden = !user;
-    get("upload-local").hidden = true;
-    get("download-cloud").hidden = true;
-    get("email-alerts").disabled = true;
     get("storage-label").textContent = "Moneda ARS · Datos guardados en este navegador";
+    showChoices(false);
+    try {
+      base = switchLocalUser(user?.id ?? null);
+      showBackup();
+      usable = Boolean(user);
+    } catch {
+      status.textContent = "No se pudo preparar el almacenamiento para sincronizar.";
+      onHouseholdSession(user?.id ?? null);
+      return;
+    }
+    onHouseholdSession(user?.id ?? null);
     if (!user) {
-      status.textContent = "Iniciá sesión para sincronizar tus datos y activar el correo.";
+      status.textContent = "Usá el mismo correo en ambos dispositivos para sincronizar tus cuentas y movimientos.";
       return;
     }
-    status.textContent = "Buscando tus datos en Supabase…";
-    const { data, error } = await fetchState(user.id);
-    if (version !== sessionVersion) return;
-    if (error) {
-      status.textContent = "No se pudieron consultar tus datos en Supabase. Recargá para reintentar.";
-      return;
-    }
-    if (data) {
-      status.textContent = "Encontré datos en tu cuenta. Podés cargarlos en este navegador.";
-      showChoices(true);
-    } else {
-      status.textContent = "Tu cuenta está vacía. Elegí si querés subir los datos de este navegador.";
-      showChoices(false);
-    }
+    status.textContent = "Conectando con tus datos…";
+    const id = user.id;
+    channel = client.channel("balance-account:" + id).on("postgres_changes", {
+      event: "*", schema: "public", table: "balance_accounts", filter: "user_id=eq." + id,
+    }, () => { if (user?.id === id) requestSync(); }).subscribe((phase) => {
+      if (phase === "SUBSCRIBED" && user?.id === id) requestSync();
+    });
+    requestSync();
+  }
+
+  function requestSync() {
+    if (!user || !usable) return;
+    requested = true;
+    if (!busy && !document.querySelector("dialog[open]")) void sync();
   }
 
   async function sync() {
-    if (!active || !user || syncing || !dirty || owner !== user.id) return;
-    syncing = true;
+    busy = true;
+    requested = false;
     const version = sessionVersion;
     const id = user.id;
-    const nextRevision = crypto.randomUUID();
-    const state = read();
-    dirty = false;
-    let success = false;
     try {
-      const result = revision
-        ? await client.from("balance_accounts").update({ state, revision: nextRevision })
-          .eq("user_id", id).eq("revision", revision).select("revision").maybeSingle()
-        : await client.from("balance_accounts").insert({ user_id: id, state, revision: nextRevision }).select("revision").single();
-      if (version !== sessionVersion) return;
-      if (result.error && result.error.code !== "23505") throw result.error;
-      if (!result.data) {
-        active = false;
-        status.textContent = "La nube tiene otra versión. Tus cambios siguen en este navegador.";
-        showChoices(true);
+      const { data, error } = await client.from("balance_accounts").select("state,revision").eq("user_id", id).maybeSingle();
+      if (version !== sessionVersion || document.querySelector("dialog[open]")) return;
+      if (error) throw error;
+      const local = normalize(read());
+      const remote = data ? normalize(data.state) : emptyState;
+      let merged;
+      if (base === null) {
+        if (data && !sameState(local, emptyState) && !sameState(local, remote)) {
+          if (!initialChoice) {
+            pauseForConflict();
+            return;
+          }
+          if (!localStorage.getItem(backupKey(id))) localStorage.setItem(backupKey(id), JSON.stringify(local));
+          merged = initialChoice === "merge" ? combineDeviceState(emptyState, local, remote) : remote;
+        } else merged = data ? remote : local;
+      } else {
+        merged = mergeState(base, local, remote);
+      }
+
+      if (sameState(merged, remote)) {
+        if (!sameState(base, remote) || !sameState(local, remote)) adopt(id, remote, remote);
+        else {
+          showChoices(false);
+          get("storage-label").textContent = "Moneda ARS · Sincronizado entre dispositivos";
+          status.textContent = "Sincronizado con tu cuenta.";
+        }
         return;
       }
-      revision = nextRevision;
-      get("storage-label").textContent = "Moneda ARS · Datos guardados en este navegador y sincronizados con Supabase";
-      status.textContent = "Sincronizado con tu cuenta.";
-      success = true;
+      status.textContent = "Guardando cambios…";
+      const revision = crypto.randomUUID();
+      const result = data
+        ? await client.from("balance_accounts").update({ state: merged, revision })
+          .eq("user_id", id).eq("revision", data.revision).select("revision").maybeSingle()
+        : await client.from("balance_accounts").insert({ user_id: id, state: merged, revision }).select("revision").single();
+      if (version !== sessionVersion || document.querySelector("dialog[open]")) return;
+      if (result.error && result.error.code !== "23505") throw result.error;
+      if (!result.data) {
+        setTimeout(requestSync, 250);
+        return;
+      }
+      const latest = normalize(read());
+      adopt(id, merged, mergeState(local, latest, merged));
     } catch {
-      if (version !== sessionVersion) return;
-      dirty = true;
-      status.textContent = "Guardado en este navegador. La sincronización se reintentará al recuperar la conexión o guardar otro cambio.";
+      if (version === sessionVersion) {
+        status.textContent = "Conexión pendiente. Balance reintentará sincronizar; los cambios de este dispositivo siguen guardados.";
+      }
     } finally {
-      syncing = false;
-      if (success || version !== sessionVersion) void sync();
+      busy = false;
+      if (requested && user && usable) requestSync();
     }
   }
 
-  get("upload-local").onclick = () => {
-    if (!user) return;
-    owner = user.id;
-    active = true;
-    dirty = true;
-    get("upload-local").hidden = true;
-    get("email-alerts").disabled = false;
-    void sync();
+  get("merge-device").onclick = () => {
+    initialChoice = "merge";
+    requestSync();
   };
-  get("download-cloud").onclick = async () => {
-    if (!user || !confirm("¿Cargar los datos de tu cuenta y reemplazar la copia de este navegador?")) return;
-    const version = sessionVersion;
-    const { data, error } = await fetchState(user.id);
-    if (version !== sessionVersion) return;
-    try {
-      if (error || !data) throw new Error();
-      applyCloud(data);
-    } catch {
-      toast("No se pudo recuperar la copia de Supabase.");
-    }
+  get("download-cloud").onclick = () => {
+    if (!confirm("¿Usar los datos de la nube? Podrás descargar una copia de los datos de este dispositivo desde Ajustes.")) return;
+    initialChoice = "cloud";
+    requestSync();
+  };
+  get("download-backup").onclick = () => {
+    if (!user) return;
+    const backup = localStorage.getItem(backupKey(user.id));
+    if (!backup) return;
+    const href = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = "balance-respaldo-dispositivo.json";
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   };
   get("login").onsubmit = async (event) => {
     event.preventDefault();
-    const email = new FormData(event.target).get("email");
-    const { error } = await client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
-    status.textContent = error ? "No se pudo enviar el enlace de acceso." : "Revisá tu correo para entrar.";
+    const data = new FormData(event.target);
+    const email = data.get("email");
+    const password = data.get("password");
+    if (password) {
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error) status.textContent = "No se pudo entrar con ese correo y contraseña.";
+      else event.target.reset();
+    } else {
+      const { error } = await client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
+      status.textContent = error ? "No se pudo enviar el enlace de acceso." : "Revisá tu correo para entrar.";
+    }
+  };
+  get("device-password").onsubmit = async (event) => {
+    event.preventDefault();
+    if (!user) return;
+    const password = new FormData(event.target).get("password");
+    const { error } = await client.auth.updateUser({ password });
+    if (error) toast("No se pudo guardar la contraseña. Si tu sesión es antigua, volvé a iniciar sesión.");
+    else {
+      event.target.reset();
+      toast("Contraseña guardada. Podés usarla en el otro dispositivo.");
+    }
   };
   get("logout").onclick = async () => {
-    const { error } = await client.auth.signOut();
+    const { error } = await client.auth.signOut({ scope: "local" });
     if (error) toast("No se pudo cerrar la sesión.");
   };
+
   client.auth.onAuthStateChange((_event, session) => {
     setTimeout(() => { void setUser(session?.user ?? null); }, 0);
   });
-  window.addEventListener("online", sync);
+  document.addEventListener("close", requestSync, true);
+  window.addEventListener("online", requestSync);
+  window.addEventListener("focus", requestSync);
+  window.addEventListener("pageshow", requestSync);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") requestSync();
+  });
+  setInterval(() => { if (document.visibilityState === "visible") requestSync(); }, 5000);
 
   return {
-    changed() { if (active) { dirty = true; void sync(); } },
+    changed: requestSync,
     async household(action, target = null, payload = null, expected = null) {
       if (!user) throw new Error("Sign in required");
       const version = sessionVersion;

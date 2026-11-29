@@ -349,3 +349,9 @@ dialog {
 }
 
 #expense-method-slot { display: none; }
+
+.cloud-settings { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
+.cloud-settings form { max-width: 400px; }
+.cloud-settings form button, .cloud-settings details { margin-top: 10px; }
+.cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cloud-actions:empty { display: none; }
