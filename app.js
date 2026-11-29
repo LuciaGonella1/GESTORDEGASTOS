@@ -1,3 +1,5 @@
+import { householdStarter } from "./household-starter.js";
+import { connectHousehold } from "./household.js";
 import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
 import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
@@ -44,9 +46,10 @@ let records;
 const settingsKey = "balance.settings.v2";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, lead: 7, emailAlerts: false,
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, lead: 7, emailAlerts: false,
 };
 let accountView = "";
+let activeView = "ledger";
 let settings = defaultSettings;
 try {
   settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(settingsKey)) };
@@ -352,6 +355,7 @@ function render() {
   const today = dateKey();
   const current = today.slice(0, 7);
   renderAccounts();
+  renderNavigation();
   const entries = visibleOccurrences();
   const { income, expense, transfer } = totals(entries, month);
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
@@ -518,6 +522,7 @@ get("notifications").onclick = async () => {
 
 get("account-view").onchange = ({ target }) => {
   accountView = target.value;
+  activeView = "ledger";
   render();
 };
 get("add-account").onclick = () => makeAccountEditor();
@@ -525,12 +530,55 @@ get("edit-account").onclick = () => makeAccountEditor(settings.accounts.find((ac
 get("account-close").onclick = () => get("account-editor").close();
 get("add").onclick = () => openEditor();
 get("add-income").onclick = () => openEditor(null, "income");
-get("open-settings").onclick = () => {
-  const settingsPanel = get("ajustes");
-  settingsPanel.open = true;
-  settingsPanel.scrollIntoView({ block: "start" });
-  settingsPanel.querySelector("summary").focus({ preventScroll: true });
+const mobileSidebar = window.matchMedia("(max-width: 760px)");
+const views = {
+  ledger: { panel: "ledger-view", button: "open-ledger", title: "ledger-title" },
+  household: { panel: "household-view", button: "open-household", title: "household-title" },
+  settings: { panel: "ajustes", button: "open-settings", title: "settings-title" },
 };
+const household = connectHousehold({
+  get, element, money, toast,
+  read: (id) => settings.householdItems[id] ?? (settings.householdStarterCleared ? [] : householdStarter),
+  write: (id, items) => saveSettings({ ...settings, householdItems: { ...settings.householdItems, [id]: items } }),
+});
+
+function renderNavigation() {
+  const account = settings.accounts.find((item) => item.id === accountView);
+  const hasHousehold = account?.name.trim().toLocaleLowerCase("es-AR") === "hogar";
+  get("open-household").hidden = !hasHousehold;
+  if (activeView === "household" && !hasHousehold) activeView = "ledger";
+  for (const [view, { panel, button }] of Object.entries(views)) {
+    get(panel).hidden = activeView !== view;
+    if (activeView === view) get(button).setAttribute("aria-current", "page");
+    else get(button).removeAttribute("aria-current");
+  }
+  if (activeView === "household") household.render(accountView);
+}
+
+function setSidebar(open, focusMenu = false) {
+  const show = open && mobileSidebar.matches;
+  get("sidebar").classList.toggle("sidebar-open", show);
+  get("sidebar-backdrop").classList.toggle("sidebar-open", show);
+  get("toggle-sidebar").setAttribute("aria-expanded", String(show));
+  get("inicio").inert = show;
+  if (focusMenu) get(show ? "close-sidebar" : "toggle-sidebar").focus();
+}
+get("toggle-sidebar").onclick = () => setSidebar(get("toggle-sidebar").getAttribute("aria-expanded") !== "true", true);
+get("close-sidebar").onclick = () => setSidebar(false, true);
+get("sidebar-backdrop").onclick = () => setSidebar(false, true);
+mobileSidebar.addEventListener("change", () => setSidebar(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.querySelector("dialog[open]") &&
+      get("toggle-sidebar").getAttribute("aria-expanded") === "true") setSidebar(false, true);
+});
+for (const [view, { button, title }] of Object.entries(views)) {
+  get(button).onclick = () => {
+    activeView = view;
+    setSidebar(false);
+    renderNavigation();
+    get(title).focus();
+  };
+}
 get("close").onclick = () => get("editor").close();
 get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7); render(); };
 get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
@@ -768,8 +816,9 @@ get("reset-form").onsubmit = (event) => {
   event.preventDefault();
   const confirmation = new FormData(event.target).get("confirmation");
   if (confirmation !== "BORRAR") return;
+  const resetSettings = { ...defaultSettings, householdStarterCleared: true };
   try {
-    localStorage.setItem(settingsKey, JSON.stringify(defaultSettings));
+    localStorage.setItem(settingsKey, JSON.stringify(resetSettings));
     try {
       localStorage.setItem(storageKey, "[]");
     } catch (error) {
@@ -781,7 +830,8 @@ get("reset-form").onsubmit = (event) => {
     return;
   }
   records = [];
-  settings = defaultSettings;
+  settings = resetSettings;
+  activeView = "ledger";
   accountView = "";
   month = dateKey().slice(0, 7);
   get("filter").value = "all";

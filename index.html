@@ -1,24 +1,38 @@
 <!doctype html>
 <html lang="es-AR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7f5"><title>Balance · Gestor de gastos</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f7f5"><title>Balance · Hogar</title>
 <link rel="icon" type="image/png" sizes="48x48" href="/icons/lola-48.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/lola-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="styles.css"><script type="module" src="app.js"></script></head>
 <body>
-<main id="inicio">
-  <header class="topbar">
-    <a class="brand" href="#inicio"><img src="/icons/lola-192.png" alt="" width="35" height="35"> Balance</a>
-    <button id="open-settings" class="quiet" type="button">Ajustes</button>
-  </header>
-  <div class="page-heading"><h1>Mi mes</h1></div>
+<header class="mobile-header">
+  <button id="toggle-sidebar" type="button" aria-controls="sidebar" aria-expanded="false">☰ Menú</button>
+  <span class="mobile-brand"><img src="/icons/lola-192.png" alt="" width="32" height="32"> Balance</span>
+</header>
+<div class="app-layout">
+  <aside id="sidebar" class="sidebar" aria-label="Menú de Balance">
+    <div class="sidebar-header">
+      <span class="brand"><img src="/icons/lola-192.png" alt="" width="35" height="35"> Balance</span>
+      <button id="close-sidebar" type="button" aria-label="Cerrar menú">×</button>
+    </div>
+    <div class="account-bar">
+      <label for="account-view">Cuenta</label>
+      <select id="account-view"></select>
+      <button id="add-account" class="quiet" type="button">＋ Nueva cuenta</button>
+      <button id="edit-account" class="quiet" type="button" hidden>Editar cuenta</button>
+    </div>
+    <nav class="sidebar-nav" aria-label="Vistas">
+      <button id="open-ledger" type="button" aria-controls="ledger-view" aria-current="page">Gestor</button>
+      <button id="open-household" type="button" aria-controls="household-view" hidden>Cosas del hogar</button>
+      <button id="open-settings" type="button" aria-controls="ajustes">Ajustes</button>
+    </nav>
+  </aside>
+  <div id="sidebar-backdrop" aria-hidden="true"></div>
+  <main id="inicio">
+    <section id="ledger-view" aria-labelledby="ledger-title">
+      <div class="page-heading"><h1 id="ledger-title" tabindex="-1">Mi mes</h1></div>
   <section class="period" aria-label="Período"><div class="month"><button id="prev" aria-label="Mes anterior">‹</button><strong id="month"></strong><button id="next" aria-label="Mes siguiente">›</button></div><button id="today" class="quiet">Ir a este mes</button><span id="period-label" class="badge"></span></section>
-  <div class="account-bar">
-    <label for="account-view">Cuenta</label>
-    <select id="account-view"></select>
-    <button id="add-account" class="quiet" type="button">＋ Nueva cuenta</button>
-    <button id="edit-account" class="quiet" type="button" hidden>Editar cuenta</button>
-  </div>
   <section class="metrics" aria-label="Totales del mes">
     <article><span>Ingresos</span><strong id="income"></strong></article>
     <article><span>Gastos</span><strong id="expenses"></strong></article>
@@ -49,8 +63,23 @@
       </section>
     </div>
   </details>
-  <details class="panel extra" id="ajustes">
-    <summary>Ajustes</summary>
+    </section>
+    <section id="household-view" aria-labelledby="household-title" hidden>
+      <header class="household-heading">
+        <h1 id="household-title" tabindex="-1">Cosas del hogar</h1>
+        <button id="household-add" class="primary" type="button">＋ Agregar artículo</button>
+      </header>
+      <div class="household-summary" aria-label="Resumen de artículos">
+        <div class="panel"><h2>Ya tengo</h2><p id="household-owned"></p></div>
+        <div class="panel"><h2>Me falta</h2><p id="household-pending"></p></div>
+      </div>
+      <div class="household-tools">
+        <label class="filter">Mostrar <select id="household-filter"><option value="all">Todo</option><option value="owned">Ya tengo</option><option value="pending">Me falta</option></select></label>
+      </div>
+      <div id="household-list"></div>
+    </section>
+    <section class="panel" id="ajustes" aria-labelledby="settings-title" hidden>
+    <h1 id="settings-title" tabindex="-1">Ajustes</h1>
     <div class="settings">
       <div><h3>Tarjetas</h3><div id="cards"></div><button id="add-card" type="button">＋ Agregar tarjeta</button></div>
       <div><h3>Recordatorios</h3><label>Días de anticipación <input id="lead" type="number" min="0" max="30" step="1"></label>
@@ -58,9 +87,27 @@
       <div id="cloud-options" hidden><label class="checkbox"><input id="email-alerts" type="checkbox"> Recibir recordatorios por correo con la app cerrada</label><button id="upload-local" type="button" hidden>Subir datos de este navegador</button><button id="download-cloud" type="button" hidden>Cargar datos de la nube</button><button id="logout" type="button">Cerrar sesión</button></div></div>
     </div>
     <div class="reset-section"><button id="open-reset" class="danger" type="button">Reiniciar mis datos</button></div>
-  </details>
+    </section>
   <footer id="storage-label">Prototipo · Moneda ARS · Datos guardados en este navegador</footer>
-</main>
+  </main>
+</div>
+<dialog id="household-editor" aria-labelledby="household-editor-title">
+  <form id="household-form">
+    <div class="dialog-head"><h2 id="household-editor-title">Agregar artículo</h2><button id="household-close" type="button" aria-label="Cerrar">×</button></div>
+    <label>Artículo<input name="name" maxlength="100" required autofocus></label>
+    <div class="fields">
+      <label>Sección<input name="section" list="household-sections" maxlength="60" placeholder="Ej. Cocina" required></label>
+      <label>Estado<select name="status"><option value="pending">Me falta</option><option value="owned">Ya lo tengo</option></select></label>
+    </div>
+    <datalist id="household-sections"></datalist>
+    <label><span id="household-price-label">Precio estimado (ARS)</span><input name="price" type="number" min="0" max="999999999.99" step="0.01" placeholder="Opcional"></label>
+    <p id="household-error" role="alert"></p>
+    <div class="form-actions">
+      <button id="household-delete" type="button" class="danger" hidden>Eliminar artículo</button>
+      <button class="primary" type="submit">Guardar artículo</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><label id="movement-account" hidden>Cuenta<select name="accountId"></select></label><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option><option value="">Sin especificar</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
   <label id="card-label" hidden>Tarjeta<select name="cardId"></select></label>
   <label id="recurrence-label">Repetir mensualmente<input name="repeat" type="number" min="1" max="120" value="1" required></label>
@@ -118,7 +165,7 @@
 <dialog id="reset-editor" aria-labelledby="reset-title">
   <form id="reset-form">
     <div class="dialog-head"><h2 id="reset-title">Reiniciar Balance</h2><button id="reset-close" type="button" aria-label="Cerrar">×</button></div>
-    <p>Se borrarán tus movimientos, cuentas, tarjetas y saldos de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Esta acción es definitiva.</p>
+    <p>Se borrarán tus movimientos, cuentas, tarjetas, saldos y listas del hogar de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Esta acción es definitiva.</p>
     <label>Escribí BORRAR para confirmar<input name="confirmation" pattern="BORRAR" required autocomplete="off"></label>
     <div class="form-actions"><button class="danger" type="submit">Borrar mis datos y empezar de cero</button></div>
   </form>

@@ -7,13 +7,6 @@ main {
   margin: auto;
   padding: 24px clamp(14px, 4vw, 44px) 32px;
 }
-.topbar {
-  flex-direction: row;
-  align-items: center;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
-}
-.topbar .brand { margin: 0; font-size: 23px; }
 .page-heading { margin-top: 22px; }
 .period { margin: 13px 0 14px; }
 .metrics { margin: 0 0 14px; }
@@ -41,7 +34,6 @@ details.panel > summary::marker, .movement-options > summary::marker { color: va
 }
 form p:empty { display: none; }
 @media (max-width: 620px) {
-  .topbar { padding-bottom: 12px; }
   .page-heading { margin-top: 16px; }
   .metrics strong { font-size: clamp(13px, 4vw, 19px); }
   #movimientos .table-wrap { overflow: visible; }
@@ -130,3 +122,79 @@ dialog {
 #payment-history { padding: 0; list-style: none; }
 #payment-history:empty { display: none; }
 #payment-error { color: #972e2b; }
+
+.app-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.app-layout > main { width: 100%; min-width: 0; margin: 0 auto; }
+.app-layout .page-heading { margin-top: 0; }
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  background: #fff;
+  border-right: 1px solid var(--line);
+  padding: 25px 16px;
+}
+.sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 25px; }
+.sidebar-header .brand { margin: 0; font-size: 23px; }
+.sidebar .account-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sidebar .account-bar select { width: 100%; max-width: none; }
+.sidebar .account-bar button { text-align: left; }
+.sidebar-nav { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 13px; }
+.sidebar-nav button { text-align: left; font-weight: 650; border-color: transparent; }
+.sidebar-nav button[aria-current="page"] { color: var(--green); background: #e9f3ed; }
+.mobile-header, #close-sidebar, #sidebar-backdrop { display: none; }
+.household-heading { margin-bottom: 16px; }
+.household-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.household-summary p { overflow-wrap: anywhere; }
+.household-tools { display: flex; justify-content: flex-end; margin: 12px 0; }
+.household-section { margin-bottom: 12px; }
+.household-section ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.household-item {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.household-item-name { display: flex; align-items: flex-start; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.household-price { text-align: right; }
+.household-price small { display: block; color: var(--muted); }
+#household-error { color: #972e2b; }
+
+@media (max-width: 760px) {
+  .app-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .mobile-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+    border-bottom: 1px solid var(--line);
+    background: #fff;
+  }
+  .mobile-brand { display: flex; align-items: center; gap: 7px; font-weight: 750; }
+  .mobile-brand img { border-radius: 8px; }
+  .app-layout > main { padding-top: 17px; }
+  .sidebar {
+    display: none;
+    position: fixed;
+    z-index: 5;
+    inset: 0 auto 0 0;
+    width: min(300px, calc(100vw - 42px));
+    padding: max(17px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+  .sidebar.sidebar-open, #close-sidebar { display: block; }
+  #sidebar-backdrop.sidebar-open { display: block; position: fixed; inset: 0; z-index: 4; background: #10282075; }
+}
+@media (max-width: 420px) {
+  .household-heading { gap: 8px; align-items: flex-start; }
+  .household-item { grid-template-columns: minmax(0,1fr) auto; }
+  .household-item button { grid-column: 2; justify-self: end; }
+}
