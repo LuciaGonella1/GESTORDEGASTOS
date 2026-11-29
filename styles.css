@@ -153,7 +153,20 @@ dialog {
 .household-heading { margin-bottom: 16px; }
 .household-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .household-summary p { overflow-wrap: anywhere; }
-.household-tools { display: flex; justify-content: flex-end; margin: 12px 0; }
+.household-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .8fr);
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.household-tools label { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 650; }
+.household-tools input, .household-tools select { width: 100%; }
+.household-results { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 9px; }
+.household-results p { margin: 0; }
+@media (max-width: 620px) {
+  .household-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .household-tools .household-search { grid-column: 1 / -1; }
+}
 .household-section { margin-bottom: 12px; }
 .household-section ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .household-item {

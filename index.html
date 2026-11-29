@@ -74,8 +74,11 @@
         <div class="panel"><h2>Me falta</h2><p id="household-pending"></p></div>
       </div>
       <div class="household-tools">
-        <label class="filter">Mostrar <select id="household-filter"><option value="all">Todo</option><option value="owned">Ya tengo</option><option value="pending">Me falta</option></select></label>
+        <label class="household-search">Buscar<input id="household-query" type="search" placeholder="Ej. tabla madera" autocomplete="off" enterkeyhint="search"></label>
+        <label>Sección<select id="household-section-filter"><option value="">Todas las secciones</option></select></label>
+        <label>Estado<select id="household-filter"><option value="all">Todos</option><option value="owned">Ya tengo</option><option value="pending">Me falta</option></select></label>
       </div>
+      <div class="household-results"><p id="household-count" role="status"></p><button id="household-clear" class="quiet" type="button" hidden>Limpiar filtros</button></div>
       <div id="household-list"></div>
     </section>
     <section class="panel" id="ajustes" aria-labelledby="settings-title" hidden>
