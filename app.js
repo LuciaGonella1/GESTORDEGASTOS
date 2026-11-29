@@ -217,7 +217,7 @@ function renderAlerts(entries, today) {
 }
 
 function paymentButton(entry) {
-  if (entry.type === "expense" && entry.count > 1 && (!entry.settled || entry.payments.length)) {
+  if (entry.type === "expense" && (!entry.settled || entry.payments.length)) {
     const button = element("button", entry.settled ? "Ver pagos" : "Registrar pago");
     button.onclick = () => openPayment(entry);
     return button;
@@ -260,7 +260,10 @@ function renderPayment(entry) {
   amount.value = entry.remaining ? amount.max : "";
   date.max = today;
   date.value = today;
-  get("payment-entry").textContent = entry.title + " · Cuota " + (entry.index + 1) + "/" + entry.count;
+  get("payment-title").textContent = entry.count > 1 ? "Pagos de la cuota" : "Pagos del gasto";
+  const series = entry.count > 1 ? " · Cuota " + (entry.index + 1) + "/" + entry.count
+    : entry.repeat > 1 ? " · Repetición " + (entry.index + 1) + "/" + entry.repeat : "";
+  get("payment-entry").textContent = entry.title + series;
   get("payment-summary").textContent = "Abonado " + money(entry.paidAmount) + " · Falta " + money(entry.remaining);
   amount.disabled = entry.settled;
   date.disabled = entry.settled;
@@ -274,7 +277,7 @@ function renderPayment(entry) {
     remove.setAttribute("aria-label", "Eliminar pago de " + money(payment.amount));
     remove.onclick = () => {
       const current = currentPayment();
-      if (current && confirm("¿Eliminar este abono y actualizar el saldo de la cuota?") &&
+      if (current && confirm("¿Eliminar este abono y actualizar el saldo pendiente?") &&
           savePayments(current, current.payments.filter((item) => item.id !== payment.id))) {
         renderPayment(currentPayment());
         toast("Abono eliminado");
@@ -306,7 +309,8 @@ paymentForm.onsubmit = (event) => {
   }
   if (savePayments(entry, [...entry.payments, { id: crypto.randomUUID(), date, amount }])) {
     get("payment-editor").close();
-    toast(amount === entry.remaining ? "Cuota pagada" : "Pago parcial registrado");
+    const completion = entry.count > 1 ? "Cuota pagada" : "Gasto pagado";
+    toast(amount === entry.remaining ? completion : "Pago parcial registrado");
   }
 };
 
@@ -399,7 +403,9 @@ function syncForm() {
   get("settled-text").textContent = income ? "Ya lo cobré" : "Ya lo pagué";
   const count = supportsInstallments ? Number(field("count").value) : 1;
   const repeat = supportsInstallments ? 1 : Number(field("repeat").value);
-  get("settled-label").hidden = count > 1 || repeat > 1;
+  const hasPaymentHistory = Object.keys(editing?.installmentPayments ?? {}).length > 0;
+  get("settled-label").hidden = count > 1 || repeat > 1 || hasPaymentHistory;
+  field("settled").disabled = hasPaymentHistory;
   const quote = [];
   const cents = Math.round(Number(field("amount").value) * 100);
   if (card && field("date").value && Number(field("date").value.slice(0, 4)) >= 1900 &&
@@ -466,14 +472,14 @@ form.addEventListener("submit", (event) => {
     return;
   }
   const installmentPayments = editing?.installmentPayments;
+  const length = Math.max(count, repeat);
   const invalidPayments = Object.entries(installmentPayments ?? {}).some(([index, payments]) =>
-    count < 2 || Number(index) >= count ||
+    data.type !== "expense" || Number(index) >= length ||
     payments.reduce((sum, payment) => sum + payment.amount, 0) > installmentAmount(amount, count, Number(index)));
   if (invalidPayments) {
-    get("form-error").textContent = "El cambio dejaría cuotas por debajo de lo abonado o eliminaría cuotas con pagos. Revisá los abonos antes de guardar.";
+    get("form-error").textContent = "El cambio es incompatible con los pagos registrados. Revisá el importe, el tipo y la cantidad de vencimientos.";
     return;
   }
-  const length = Math.max(count, repeat);
   const paid = length === 1 ? (data.settled ? [0] : []) : (editing?.paid ?? []).filter((index) => index < length);
   const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid, installmentPayments };
   delete record.cardId;

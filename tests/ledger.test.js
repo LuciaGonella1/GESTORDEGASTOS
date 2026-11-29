@@ -63,3 +63,13 @@ test("partial payments affect only their installment and reduce the reminder bal
   record.installmentPayments[0].push({ amount: 20000, date: "2027-04-02" });
   assert.deepEqual(reminderEntries(occurrences([record]), "2027-04-03", 7), []);
 });
+
+test("an individual expense can retain a partial payment without changing its total", () => {
+  const record = { type: "expense", date: "2027-04-03", amount: 19000000, count: 1, paid: [],
+    installmentPayments: { 0: [{ amount: 8700000, date: "2027-04-01" }] } };
+  const entries = occurrences([record]);
+  assert.equal(entries[0].paidAmount, 8700000);
+  assert.equal(entries[0].remaining, 10300000);
+  assert.equal(entries[0].settled, false);
+  assert.equal(totals(entries, "2027-04").expense, 19000000);
+});
