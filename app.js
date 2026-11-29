@@ -46,11 +46,18 @@ function withoutUntouchedExamples(items) {
 
 let records;
 const settingsKey = "balance.settings.v2";
+const accountPreferenceKey = "balance.last-account.v1";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
   cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
 };
 let accountView = "";
+let preferredAccount = "";
+try {
+  preferredAccount = localStorage.getItem(accountPreferenceKey) ?? "";
+} catch {
+  preferredAccount = "";
+}
 let activeView = "ledger";
 let settings = defaultSettings;
 try {
@@ -160,8 +167,17 @@ function accountName(entry) {
   return settings.accounts.find((account) => account.id === accountId(entry))?.name;
 }
 
+function rememberAccount(id) {
+  preferredAccount = id;
+  try {
+    localStorage.setItem(accountPreferenceKey, id);
+  } catch {
+    // The selection still applies for this visit if storage is unavailable.
+  }
+}
+
 function renderAccounts() {
-  if (!settings.accounts.some((account) => account.id === accountView)) accountView = "";
+  accountView = settings.accounts.some((account) => account.id === preferredAccount) ? preferredAccount : "";
   const selector = get("account-view");
   selector.replaceChildren(new Option("Todas las cuentas", ""), ...settings.accounts.map((account) =>
     new Option(account.name, account.id)));
@@ -187,13 +203,14 @@ function makeAccountEditor(account = null) {
     const updated = { id: account?.id ?? crypto.randomUUID(), name };
     const accounts = account ? settings.accounts.map((item) => item.id === account.id ? updated : item)
       : [...settings.accounts, updated];
-    const previousView = accountView;
-    accountView = updated.id;
+    const previousPreference = preferredAccount;
+    preferredAccount = updated.id;
     if (saveSettings({ ...settings, accounts })) {
+      rememberAccount(updated.id);
       get("account-editor").close();
       toast(account ? "Cuenta actualizada" : "Cuenta creada");
     } else {
-      accountView = previousView;
+      preferredAccount = previousPreference;
     }
   };
   get("account-editor").showModal();
@@ -508,7 +525,7 @@ form.addEventListener("submit", (event) => {
   }
   const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];
   if (save(next)) {
-    if (accountView) accountView = record.accountId;
+    if (accountView) rememberAccount(record.accountId);
     if (!editing || record.date !== editing.date || record.card !== (editing.card ?? null)) {
       month = occurrences([record])[0].date.slice(0, 7);
     }
@@ -559,7 +576,7 @@ get("notifications").onclick = async () => {
 };
 
 get("account-view").onchange = ({ target }) => {
-  accountView = target.value;
+  rememberAccount(target.value);
   activeView = "ledger";
   render();
 };
@@ -947,7 +964,9 @@ transferForm.onsubmit = (event) => {
   const record = { ...data, id: editingTransfer?.id ?? crypto.randomUUID(), type: "transfer", title: "Transferencia", amount };
   const next = editingTransfer ? records.map((item) => item.id === record.id ? record : item) : [...records, record];
   if (save(next)) {
-    if (accountView && accountView !== record.accountId && accountView !== record.toAccountId) accountView = record.accountId;
+    if (accountView && accountView !== record.accountId && accountView !== record.toAccountId) {
+      rememberAccount(record.accountId);
+    }
     month = record.date.slice(0, 7);
     get("filter").value = "all";
     render();
@@ -1016,7 +1035,7 @@ importForm.onsubmit = (event) => {
   const batch = draftImport.map((movement) => ({ ...movement, accountId: id, id: crypto.randomUUID() }));
   if (save([...records, ...batch])) {
     month = batch.reduce((latest, movement) => movement.date > latest ? movement.date : latest, batch[0].date).slice(0, 7);
-    accountView = id;
+    rememberAccount(id);
     get("filter").value = "all";
     render();
     get("import-editor").close();
@@ -1049,7 +1068,7 @@ get("reset-form").onsubmit = (event) => {
   records = [];
   settings = resetSettings;
   activeView = "ledger";
-  accountView = "";
+  rememberAccount("");
   month = dateKey().slice(0, 7);
   get("filter").value = "all";
   cloud?.changed();
