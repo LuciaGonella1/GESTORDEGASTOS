@@ -58,7 +58,8 @@
       <section class="panel extra" id="saldo-diario">
         <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
         <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div><p id="opening-hint" hidden>Elegí una cuenta para editar su saldo inicial.</p>
-        <div id="daily-chart" class="daily-chart"></div>
+        <div id="daily-chart" class="daily-chart" role="group" aria-label="Saldo previsto por día"></div>
+        <p id="daily-scroll-hint" class="daily-scroll-hint">Deslizá el gráfico para ver más días.</p>
         <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
       </section>
     </div>
@@ -83,6 +84,11 @@
     </section>
     <section class="panel" id="ajustes" aria-labelledby="settings-title" hidden>
     <h1 id="settings-title" tabindex="-1">Ajustes</h1>
+    <div class="appearance">
+      <label for="theme">Color de la app</label>
+      <select id="theme"><option value="green">Verde</option><option value="blue">Azul</option><option value="pink">Rosa</option></select>
+      <p id="theme-scope">Guardado en este navegador.</p>
+    </div>
     <div class="settings">
       <div><h3>Tarjetas</h3><div id="cards"></div><button id="add-card" type="button">＋ Agregar tarjeta</button></div>
       <div><h3>Recordatorios</h3><label>Días de anticipación <input id="lead" type="number" min="0" max="30" step="1"></label>

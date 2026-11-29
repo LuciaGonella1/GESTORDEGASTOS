@@ -590,6 +590,8 @@ function openingFor(id) {
   return id === primaryAccount.id ? settings.openings[month] ?? 0 : settings.accountOpenings[id]?.[month] ?? 0;
 }
 
+let chartMonth;
+
 function renderDaily(entries) {
   const consolidated = !accountView && settings.accounts.length > 1;
   const opening = consolidated ? settings.accounts.reduce((sum, account) => sum + openingFor(account.id), 0)
@@ -597,6 +599,7 @@ function renderDaily(entries) {
   get("opening").readOnly = consolidated;
   get("opening-hint").hidden = !consolidated;
   const balances = dailyBalances(entries, month, opening);
+  const today = dateKey();
   const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
   if (document.activeElement !== get("opening")) get("opening").value = opening / 100;
   const lowLabel = "Saldo mínimo " + money(lowest.balance) + " · " + shortDate.format(new Date(lowest.date));
@@ -609,17 +612,25 @@ function renderDaily(entries) {
     row.append(element("td", label), element("td", money(change)), element("td", money(balance), balance < 0 ? "negative-text" : ""));
     rows.push(row);
     const button = element("button", undefined, balance < 0 ? "negative" : "");
+    button.type = "button";
     button.title = label + " · " + money(balance);
     button.setAttribute("aria-label", button.title);
+    if (date === today) button.setAttribute("aria-current", "date");
+    const plot = element("span", undefined, "daily-plot");
     const bar = element("i");
     bar.style.height = Math.abs(balance) / maximum * 49 + "%";
     bar.style[balance < 0 ? "top" : "bottom"] = "50%";
-    button.append(bar);
+    plot.append(bar);
+    button.append(plot, element("span", String(Number(date.slice(-2))), "daily-number"));
     button.onclick = () => { get("daily-summary").textContent = button.title + " · Flujo neto " + money(change); };
     return button;
   });
   get("daily-rows").replaceChildren(...rows);
-  get("daily-chart").replaceChildren(...bars);
+  const chart = get("daily-chart");
+  const scroll = chartMonth === month ? chart.scrollLeft : 0;
+  chart.replaceChildren(...bars);
+  chart.scrollLeft = scroll;
+  chartMonth = month;
 }
 
 let activeCard = null;
@@ -841,10 +852,56 @@ get("reset-form").onsubmit = (event) => {
   toast("Balance volvió a cero.");
 };
 
+const guestThemeKey = "balance.theme.guest.v1";
+const allowedThemes = ["green", "blue", "pink"];
+let signedInForTheme = false;
+
+function guestTheme() {
+  try {
+    return localStorage.getItem(guestThemeKey);
+  } catch {
+    return null;
+  }
+}
+
+function applyTheme(value) {
+  const theme = allowedThemes.includes(value) ? value : "green";
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  get("theme").value = theme;
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--page").trim();
+}
+
+get("theme").onchange = async ({ target }) => {
+  const next = target.value;
+  if (!allowedThemes.includes(next)) return;
+  target.disabled = true;
+  try {
+    if (signedInForTheme) {
+      if (!await cloud.setTheme(next)) throw new Error();
+    } else {
+      localStorage.setItem(guestThemeKey, next);
+      applyTheme(next);
+    }
+  } catch {
+    target.value = document.documentElement.dataset.theme;
+    toast("No se pudo guardar el color.");
+  } finally {
+    target.disabled = false;
+  }
+};
+
+applyTheme(guestTheme());
+
 render();
 notify();
 cloud = connectCloud({
   get, toast,
+  onTheme: (theme, signedIn) => {
+    signedInForTheme = signedIn;
+    applyTheme(signedIn ? theme : guestTheme());
+    get("theme-scope").textContent = signedIn ? "Guardado en tu usuario." : "Guardado en este navegador.";
+  },
   read: () => ({ records, settings }),
   restore: (state) => {
     const restored = withoutUntouchedExamples(state.records);

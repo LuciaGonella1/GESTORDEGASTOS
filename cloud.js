@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-export function connectCloud({ get, toast, read, restore }) {
+export function connectCloud({ get, toast, read, restore, onTheme }) {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const status = get("cloud-status");
@@ -42,7 +42,11 @@ export function connectCloud({ get, toast, read, restore }) {
   }
 
   async function setUser(next) {
-    if (user?.id === next?.id && next) return;
+    onTheme(next?.user_metadata?.balance_theme, Boolean(next));
+    if (user?.id === next?.id && next) {
+      user = next;
+      return;
+    }
     const version = ++sessionVersion;
     user = next;
     active = false;
@@ -146,5 +150,15 @@ export function connectCloud({ get, toast, read, restore }) {
   });
   window.addEventListener("online", sync);
 
-  return { changed() { if (active) { dirty = true; void sync(); } } };
+  return {
+    changed() { if (active) { dirty = true; void sync(); } },
+    async setTheme(theme) {
+      if (!user) return false;
+      const version = sessionVersion;
+      const { data, error } = await client.auth.updateUser({ data: { balance_theme: theme } });
+      if (error || sessionVersion !== version || data?.user?.id !== user?.id) return false;
+      onTheme(theme, true);
+      return true;
+    },
+  };
 }
