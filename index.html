@@ -27,6 +27,7 @@
   <div class="quick-actions" aria-label="Agregar movimiento">
     <button id="add" class="primary" type="button">＋ Agregar gasto</button>
     <button id="add-income" type="button">＋ Agregar ingreso</button>
+    <button id="open-import" type="button">Importar CSV</button>
   </div>
   <details class="panel extra" id="vencimientos">
     <summary><span>Pagos por revisar <span id="alert-count" class="badge"></span></span></summary>
@@ -55,10 +56,11 @@
       <button id="notifications" class="quiet" type="button">Activar avisos del navegador</button><p id="cloud-status" role="status"></p><form id="login" hidden><label>Correo <input name="email" type="email" required></label><button>Enviarme un enlace</button></form>
       <div id="cloud-options" hidden><label class="checkbox"><input id="email-alerts" type="checkbox"> Recibir recordatorios por correo con la app cerrada</label><button id="upload-local" type="button" hidden>Subir datos de este navegador</button><button id="download-cloud" type="button" hidden>Cargar datos de la nube</button><button id="logout" type="button">Cerrar sesión</button></div></div>
     </div>
+    <div class="reset-section"><button id="open-reset" class="danger" type="button">Reiniciar mis datos</button></div>
   </details>
   <footer id="storage-label">Prototipo · Moneda ARS · Datos guardados en este navegador</footer>
 </main>
-<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><label id="movement-account" hidden>Cuenta<select name="accountId"></select></label><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
+<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><label id="movement-account" hidden>Cuenta<select name="accountId"></select></label><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><label>Medio<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option><option value="">Sin especificar</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
   <label id="card-label" hidden>Tarjeta<select name="cardId"></select></label>
   <label id="recurrence-label">Repetir mensualmente<input name="repeat" type="number" min="1" max="120" value="1" required></label>
 </div></details><p id="series-help"></p><p id="quote" aria-live="polite"></p><p id="form-error" role="alert"></p><div class="form-actions"><button type="button" id="remove" class="danger" hidden>Eliminar movimiento</button><button class="primary" type="submit">Guardar</button></div></form></dialog><dialog id="card-editor"><form id="card-form"><div class="dialog-head"><h2 id="card-title">Nueva tarjeta</h2><button type="button" id="card-close" aria-label="Cerrar">×</button></div><label>Nombre<input name="name" maxlength="60" required></label><div class="fields"><label>Día de cierre<input name="closing" type="number" min="1" max="31" required></label><label>Día de vencimiento<input name="due" type="number" min="1" max="31" required></label></div><p>Las compras en el día de cierre entran en ese resumen. Si el mes es más corto, se toma el último día.</p><div class="form-actions"><button type="button" id="card-delete" class="danger" hidden>Eliminar tarjeta</button><button type="submit" class="primary">Guardar tarjeta</button></div></form></dialog><dialog id="account-editor" aria-labelledby="account-title">
@@ -67,6 +69,26 @@
     <label>Nombre de la cuenta<input name="name" placeholder="Ej. Efectivo o banco" maxlength="60" required autofocus></label>
     <p id="account-error" role="alert"></p>
     <div class="form-actions"><button class="primary" type="submit">Guardar cuenta</button></div>
+  </form>
+</dialog>
+<dialog id="import-editor" aria-labelledby="import-title">
+  <form id="import-form">
+    <div class="dialog-head"><h2 id="import-title">Importar gastos e ingresos</h2><button id="import-close" type="button" aria-label="Cerrar">×</button></div>
+    <p>Completá la plantilla en Excel o Google Sheets y guardala como CSV. Hasta 2.000 movimientos por archivo.</p>
+    <p><a class="template-link" href="/plantilla-balance.csv" download>Descargar plantilla CSV</a></p>
+    <label>Cuenta de destino<select id="import-account"></select></label>
+    <label>Archivo CSV<input id="import-file" type="file" accept=".csv,text/csv" required></label>
+    <p id="import-summary" aria-live="polite"></p>
+    <ul id="import-preview"></ul>
+    <div class="form-actions"><button id="import-save" class="primary" type="submit" disabled>Importar movimientos</button></div>
+  </form>
+</dialog>
+<dialog id="reset-editor" aria-labelledby="reset-title">
+  <form id="reset-form">
+    <div class="dialog-head"><h2 id="reset-title">Reiniciar Balance</h2><button id="reset-close" type="button" aria-label="Cerrar">×</button></div>
+    <p>Se borrarán tus movimientos, cuentas, tarjetas y saldos de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Esta acción es definitiva.</p>
+    <label>Escribí BORRAR para confirmar<input name="confirmation" pattern="BORRAR" required autocomplete="off"></label>
+    <div class="form-actions"><button class="danger" type="submit">Borrar mis datos y empezar de cero</button></div>
   </form>
 </dialog>
 <div id="toast" role="status"></div>

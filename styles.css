@@ -115,3 +115,13 @@ dialog {
   dialog { padding: 15px; }
   .form-actions { flex-wrap: wrap; }
 }
+
+.quick-actions { flex-wrap: wrap; }
+.template-link { color: var(--green); text-decoration: underline; font-weight: 650; }
+#import-preview { padding-inline-start: 21px; font-size: 13px; overflow-wrap: anywhere; }
+#import-preview:empty { display: none; }
+#import-save:disabled { opacity: .55; cursor: default; }
+.reset-section { margin-top: 18px; }
+@media (max-width: 450px) {
+  #open-import { flex-basis: 100%; }
+}

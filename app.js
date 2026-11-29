@@ -1,3 +1,4 @@
+import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
 import { dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
 
@@ -12,9 +13,9 @@ const shortMonth = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: 
 const shortDate = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
 const money = (cents) => currency.format(cents / 100);
 
-function exampleData(today) {
+function legacyExamples(today) {
   const sample = (title, type, amount, date, category, method, count = 1, paid = [], note = "") =>
-    ({ id: crypto.randomUUID(), title, type, amount: amount * 100, date, category, method, count, paid, note });
+    ({ title, type, amount: amount * 100, date, category, method, count, paid, note });
   const beginning = today.slice(0, 7) + "-01";
   const inDays = (days) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
   return [
@@ -28,6 +29,15 @@ function exampleData(today) {
     sample("Sueldo", "income", 960000, shiftMonth(beginning, -1), "Trabajo", "Transferencia", 1, [0]),
     sample("Alquiler", "expense", 300000, shiftMonth(beginning, -1), "Vivienda", "Transferencia", 1, [0]),
   ];
+}
+
+function withoutUntouchedExamples(items) {
+  const anchor = items.find((item) => item.title === "Supermercado" && item.amount === 6540000 && item.date);
+  if (items.length !== 9 || !anchor || !Number.isFinite(Date.parse(anchor.date))) return items;
+  const matches = legacyExamples(anchor.date).every((sample) =>
+    items.some(({ id, ...item }) => Object.keys(item).length === Object.keys(sample).length &&
+      Object.keys(sample).every((key) => JSON.stringify(item[key]) === JSON.stringify(sample[key]))));
+  return matches ? [] : items;
 }
 
 let records;
@@ -56,11 +66,12 @@ function toast(message) {
 
 try {
   const saved = localStorage.getItem(storageKey);
-  records = saved === null ? exampleData(dateKey()) : JSON.parse(saved);
-  if (saved === null) localStorage.setItem(storageKey, JSON.stringify(records));
+  const previous = saved === null ? [] : JSON.parse(saved);
+  records = Array.isArray(previous) ? withoutUntouchedExamples(previous) : [];
+  if (Array.isArray(previous) && records !== previous) localStorage.setItem(storageKey, JSON.stringify(records));
 } catch {
   records ??= [];
-  toast("No se pudieron recuperar o guardar los datos de ejemplo.");
+  toast("No se pudieron recuperar los datos de este navegador.");
 }
 
 function save(nextRecords) {
@@ -229,7 +240,7 @@ function renderRows(entries, today) {
   });
   if (!rows.length) {
     const row = element("tr");
-    const cell = element("td", "No hay movimientos para esta selección.", "empty");
+    const cell = element("td", records.length ? "No hay movimientos para esta selección." : "Agregá tu primer gasto o ingreso, o importá un CSV.", "empty");
     cell.colSpan = 5;
     row.append(cell);
     rows.push(accessibleRow(row));
@@ -520,15 +531,109 @@ cardForm.onsubmit = (event) => {
   if (saveSettings({ ...settings, cards })) get("card-editor").close();
 };
 
+let importRequest = 0;
+let draftImport = [];
+const importForm = get("import-form");
+get("open-import").onclick = () => {
+  importForm.reset();
+  const select = get("import-account");
+  select.replaceChildren(...settings.accounts.map((account) => new Option(account.name, account.id)));
+  select.value = accountView || primaryAccount.id;
+  draftImport = [];
+  get("import-summary").textContent = "";
+  get("import-preview").replaceChildren();
+  get("import-save").disabled = true;
+  get("import-editor").showModal();
+};
+get("import-close").onclick = () => get("import-editor").close();
+get("import-editor").addEventListener("close", () => { importRequest++; });
+get("import-file").onchange = async ({ target }) => {
+  const request = ++importRequest;
+  draftImport = [];
+  get("import-preview").replaceChildren();
+  get("import-save").disabled = true;
+  const [file] = target.files;
+  get("import-summary").textContent = "";
+  if (!file) return;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error("El CSV debe pesar menos de 2 MB.");
+    const result = parseMovements(await file.text());
+    if (request !== importRequest) return;
+    if (result.errors.length) {
+      get("import-summary").textContent = result.errors.length + " registros con errores. Corregí el archivo y volvé a cargarlo.";
+      get("import-preview").replaceChildren(...result.errors.slice(0, 8).map((message) => element("li", message)));
+      return;
+    }
+    draftImport = result.movements;
+    const incomes = draftImport.filter((movement) => movement.type === "income");
+    get("import-summary").textContent = draftImport.length + " movimientos listos · " + incomes.length +
+      " ingresos · " + (draftImport.length - incomes.length) + " gastos";
+    get("import-preview").replaceChildren(...draftImport.slice(0, 5).map((movement) =>
+      element("li", movement.date + " · " + movement.title + " · " +
+        (movement.type === "income" ? "+" : "−") + money(movement.amount))));
+    get("import-save").disabled = false;
+  } catch (error) {
+    if (request === importRequest) get("import-summary").textContent = error.message;
+  }
+};
+
+importForm.onsubmit = (event) => {
+  event.preventDefault();
+  const id = get("import-account").value;
+  if (!draftImport.length || !settings.accounts.some((account) => account.id === id)) return;
+  const batch = draftImport.map((movement) => ({ ...movement, accountId: id, id: crypto.randomUUID() }));
+  if (save([...records, ...batch])) {
+    month = batch.reduce((latest, movement) => movement.date > latest ? movement.date : latest, batch[0].date).slice(0, 7);
+    accountView = id;
+    get("filter").value = "all";
+    render();
+    get("import-editor").close();
+    toast(batch.length + " movimientos importados");
+  }
+};
+
+get("open-reset").onclick = () => {
+  get("reset-form").reset();
+  get("reset-editor").showModal();
+};
+get("reset-close").onclick = () => get("reset-editor").close();
+get("reset-form").onsubmit = (event) => {
+  event.preventDefault();
+  const confirmation = new FormData(event.target).get("confirmation");
+  if (confirmation !== "BORRAR") return;
+  try {
+    localStorage.setItem(settingsKey, JSON.stringify(defaultSettings));
+    try {
+      localStorage.setItem(storageKey, "[]");
+    } catch (error) {
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+      throw error;
+    }
+  } catch {
+    toast("No se pudo reiniciar el almacenamiento.");
+    return;
+  }
+  records = [];
+  settings = defaultSettings;
+  accountView = "";
+  month = dateKey().slice(0, 7);
+  get("filter").value = "all";
+  cloud?.changed();
+  render();
+  get("reset-editor").close();
+  toast("Balance volvió a cero.");
+};
+
 render();
 notify();
 cloud = connectCloud({
   get, toast,
   read: () => ({ records, settings }),
   restore: (state) => {
-    localStorage.setItem(storageKey, JSON.stringify(state.records));
+    const restored = withoutUntouchedExamples(state.records);
+    localStorage.setItem(storageKey, JSON.stringify(restored));
     localStorage.setItem(settingsKey, JSON.stringify(state.settings));
-    records = state.records;
+    records = restored;
     settings = { ...defaultSettings, ...state.settings };
     render();
   },
