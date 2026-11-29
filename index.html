@@ -72,6 +72,20 @@
     <div class="form-actions"><button class="primary" type="submit">Guardar cuenta</button></div>
   </form>
 </dialog>
+<dialog id="payment-editor" aria-labelledby="payment-title">
+  <form id="payment-form">
+    <div class="dialog-head"><h2 id="payment-title">Pagos de la cuota</h2><button id="payment-close" type="button" aria-label="Cerrar">×</button></div>
+    <p id="payment-entry"></p>
+    <p id="payment-summary" aria-live="polite"></p>
+    <ul id="payment-history"></ul>
+    <div class="fields" id="payment-fields">
+      <label>Importe abonado (ARS)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>Fecha del pago<input name="date" type="date" min="1900-01-01" required></label>
+    </div>
+    <p id="payment-error" role="alert"></p>
+    <div class="form-actions"><button id="payment-save" class="primary" type="submit">Guardar pago</button></div>
+  </form>
+</dialog>
 <dialog id="transfer-editor" aria-labelledby="transfer-title">
   <form id="transfer-form">
     <div class="dialog-head"><h2 id="transfer-title">Transferir entre cuentas</h2><button id="transfer-close" type="button" aria-label="Cerrar">×</button></div>

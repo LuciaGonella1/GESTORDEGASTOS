@@ -21,6 +21,10 @@ export function daysUntil(date, today) {
   return (Date.parse(date) - Date.parse(today)) / DAY;
 }
 
+export function installmentAmount(total, count, index) {
+  return Math.floor(total / count) + Number(index < total % count);
+}
+
 export function occurrences(records, account = "") {
   return records.flatMap((record) => {
     if (record.type === "transfer") {
@@ -31,18 +35,25 @@ export function occurrences(records, account = "") {
       return [{ ...record, transferDelta, settled: true }];
     }
     if (account && accountId(record) !== account) return [];
-    const base = Math.floor(record.amount / record.count);
-    const remainder = record.amount % record.count;
     const firstDue = record.card ? cardDueDate(record.date, record.card.closing, record.card.due) : record.date;
-    return Array.from({ length: record.repeat ?? record.count }, (_, index) => ({
-      ...record,
-      amount: base + Number(index < remainder),
-      date: record.card
-        ? dayInMonth(shiftMonth(firstDue, index).slice(0, 7), record.card.due)
-        : shiftMonth(record.date, index),
-      index,
-      settled: record.paid.includes(index),
-    }));
+    return Array.from({ length: record.repeat ?? record.count }, (_, index) => {
+      const amount = installmentAmount(record.amount, record.count, index);
+      const payments = record.installmentPayments?.[index] ?? [];
+      const paidAmount = record.paid.includes(index) ? amount : payments.reduce((sum, payment) => sum + payment.amount, 0);
+      const remaining = Math.max(0, amount - paidAmount);
+      return {
+        ...record,
+        amount,
+        date: record.card
+          ? dayInMonth(shiftMonth(firstDue, index).slice(0, 7), record.card.due)
+          : shiftMonth(record.date, index),
+        index,
+        payments,
+        paidAmount,
+        remaining,
+        settled: remaining === 0,
+      };
+    });
   }).sort((left, right) => left.date.localeCompare(right.date));
 }
 
@@ -60,6 +71,9 @@ export function paymentStatus(entry, today, lead = 7) {
   if (entry.type === "transfer") return ["", "Entre cuentas"];
   if (entry.settled) return ["paid", entry.type === "income" ? "Cobrado" : "Pagado"];
   const days = daysUntil(entry.date, today);
+  if (entry.paidAmount > 0) {
+    return [days < 0 ? "late" : "soon", days < 0 ? "Parcial · vencido" : "Pago parcial"];
+  }
   if (days < 0) return ["late", "Vencido"];
   if (days <= lead) return ["soon", days === 0 ? "Vence hoy" : "Próximo"];
   return ["pending", "Pendiente"];

@@ -20,7 +20,7 @@ async function emailReminder(account, today, configuration) {
   const lines = expenses.slice(0, 20).map((entry) => [
     entry.date,
     entry.title + (entry.count > 1 ? " (cuota " + (entry.index + 1) + "/" + entry.count + ")" : ""),
-    money.format(entry.amount / 100),
+    money.format(entry.remaining / 100),
   ].join(" · "));
   const extra = expenses.length > lines.length ? "\n\nHay más pagos pendientes en Balance." : "";
   const response = await fetch("https://api.resend.com/emails", {

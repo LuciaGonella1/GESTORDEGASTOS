@@ -126,3 +126,7 @@ dialog {
 @media (max-width: 450px) {
   .quick-actions button { flex-basis: calc(50% - 4px); }
 }
+
+#payment-history { padding: 0; list-style: none; }
+#payment-history:empty { display: none; }
+#payment-error { color: #972e2b; }

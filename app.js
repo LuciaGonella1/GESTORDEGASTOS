@@ -1,6 +1,6 @@
 import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
-import { accountId, PRIMARY_ACCOUNT_ID, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
+import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("form");
@@ -194,7 +194,7 @@ function renderAlerts(entries, today) {
     const row = element("div", undefined, "alert");
     const description = element("div");
     description.append(element("strong", entry.title + (entry.count > 1 ? " · Cuota " + (entry.index + 1) : "")),
-      element("small", [shortDate.format(new Date(entry.date)), money(entry.amount), settings.accounts.length > 1 ? accountName(entry) : ""].filter(Boolean).join(" · ")));
+      element("small", [shortDate.format(new Date(entry.date)), money(entry.remaining), settings.accounts.length > 1 ? accountName(entry) : ""].filter(Boolean).join(" · ")));
     const actions = element("div", undefined, "row-actions alert-actions");
     actions.append(badge(entry, today), paymentButton(entry));
     row.append(description, actions);
@@ -204,6 +204,11 @@ function renderAlerts(entries, today) {
 }
 
 function paymentButton(entry) {
+  if (entry.type === "expense" && entry.count > 1 && (!entry.settled || entry.payments.length)) {
+    const button = element("button", entry.settled ? "Ver pagos" : "Registrar pago");
+    button.onclick = () => openPayment(entry);
+    return button;
+  }
   const label = entry.settled ? "Reabrir" : entry.type === "income" ? "Marcar cobrado" : "Marcar pagado";
   const button = element("button", label);
   button.onclick = () => {
@@ -214,6 +219,83 @@ function paymentButton(entry) {
   };
   return button;
 }
+
+const paymentForm = get("payment-form");
+let paymentSelection = null;
+
+function currentPayment() {
+  const record = records.find((item) => item.id === paymentSelection.id);
+  return record ? occurrences([record]).find((entry) => entry.index === paymentSelection.index) : undefined;
+}
+
+function savePayments(entry, payments) {
+  const next = records.map((record) => {
+    if (record.id !== entry.id) return record;
+    const installmentPayments = { ...record.installmentPayments };
+    if (payments.length) installmentPayments[entry.index] = payments;
+    else delete installmentPayments[entry.index];
+    return { ...record, installmentPayments };
+  });
+  return save(next);
+}
+
+function renderPayment(entry) {
+  const amount = paymentForm.elements.namedItem("amount");
+  const date = paymentForm.elements.namedItem("date");
+  const today = dateKey();
+  amount.max = (entry.remaining / 100).toFixed(2);
+  amount.value = entry.remaining ? amount.max : "";
+  date.max = today;
+  date.value = today;
+  get("payment-entry").textContent = entry.title + " · Cuota " + (entry.index + 1) + "/" + entry.count;
+  get("payment-summary").textContent = "Abonado " + money(entry.paidAmount) + " · Falta " + money(entry.remaining);
+  amount.disabled = entry.settled;
+  date.disabled = entry.settled;
+  get("payment-fields").hidden = entry.settled;
+  get("payment-save").hidden = entry.settled;
+  get("payment-error").textContent = "";
+  get("payment-history").replaceChildren(...entry.payments.map((payment) => {
+    const row = element("li", undefined, "alert");
+    const remove = element("button", "Eliminar");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Eliminar pago de " + money(payment.amount));
+    remove.onclick = () => {
+      const current = currentPayment();
+      if (current && confirm("¿Eliminar este abono y actualizar el saldo de la cuota?") &&
+          savePayments(current, current.payments.filter((item) => item.id !== payment.id))) {
+        renderPayment(currentPayment());
+        toast("Abono eliminado");
+      }
+    };
+    row.append(element("span", payment.date.split("-").reverse().join("/") + " · " + money(payment.amount)), remove);
+    return row;
+  }));
+}
+
+function openPayment(entry) {
+  paymentSelection = { id: entry.id, index: entry.index };
+  renderPayment(entry);
+  get("payment-editor").showModal();
+}
+
+get("payment-close").onclick = () => get("payment-editor").close();
+paymentForm.onsubmit = (event) => {
+  event.preventDefault();
+  const entry = currentPayment();
+  if (!entry || entry.settled) return;
+  const data = new FormData(paymentForm);
+  const amount = Math.round(Number(data.get("amount")) * 100);
+  const date = data.get("date");
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > entry.remaining ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "1900-01-01" || date > dateKey()) {
+    get("payment-error").textContent = "Ingresá un importe hasta el saldo pendiente y una fecha válida.";
+    return;
+  }
+  if (savePayments(entry, [...entry.payments, { id: crypto.randomUUID(), date, amount }])) {
+    get("payment-editor").close();
+    toast(amount === entry.remaining ? "Cuota pagada" : "Pago parcial registrado");
+  }
+};
 
 function renderRows(entries, today) {
   const current = entries.filter((entry) => entry.date.startsWith(month));
@@ -230,6 +312,9 @@ function renderRows(entries, today) {
     if (entry.note) description.append(element("small", entry.note));
     const status = element("td", undefined, "movement-status");
     status.append(badge(entry, today));
+    if (!isTransfer && entry.payments.length && !entry.settled) {
+      status.append(element("small", "Falta " + money(entry.remaining)));
+    }
     const actions = element("td", undefined, "movement-actions");
     const buttons = element("div", undefined, "row-actions");
     const edit = element("button", "Editar");
@@ -366,9 +451,17 @@ form.addEventListener("submit", (event) => {
     get("form-error").textContent = "Ingresá un concepto, una fecha válida y al menos un centavo por cuota.";
     return;
   }
+  const installmentPayments = editing?.installmentPayments;
+  const invalidPayments = Object.entries(installmentPayments ?? {}).some(([index, payments]) =>
+    count < 2 || Number(index) >= count ||
+    payments.reduce((sum, payment) => sum + payment.amount, 0) > installmentAmount(amount, count, Number(index)));
+  if (invalidPayments) {
+    get("form-error").textContent = "El cambio dejaría cuotas por debajo de lo abonado o eliminaría cuotas con pagos. Revisá los abonos antes de guardar.";
+    return;
+  }
   const length = Math.max(count, repeat);
   const paid = length === 1 ? (data.settled ? [0] : []) : (editing?.paid ?? []).filter((index) => index < length);
-  const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid };
+  const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid, installmentPayments };
   delete record.cardId;
   delete record.settled;
   const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];

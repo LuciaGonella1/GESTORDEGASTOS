@@ -51,3 +51,15 @@ test("a transfer affects only its two accounts and cancels in consolidated total
   assert.equal(dailyBalances(combined, month, 0).at(-1).balance, 10000);
   assert.deepEqual(reminderEntries(combined, "2027-04-03", 7), []);
 });
+
+test("partial payments affect only their installment and reduce the reminder balance", () => {
+  const record = { type: "expense", date: "2027-04-03", amount: 120000, count: 4, paid: [1],
+    installmentPayments: { 0: [{ amount: 10000, date: "2027-04-01" }] } };
+  const entries = occurrences([record]);
+  assert.deepEqual(entries.map(({ remaining, settled }) => [remaining, settled]),
+    [[20000, false], [0, true], [30000, false], [30000, false]]);
+  assert.equal(reminderEntries(entries, "2027-04-03", 7)[0].remaining, 20000);
+  assert.equal(totals(entries, "2027-04").expense, 30000);
+  record.installmentPayments[0].push({ amount: 20000, date: "2027-04-02" });
+  assert.deepEqual(reminderEntries(occurrences([record]), "2027-04-03", 7), []);
+});
