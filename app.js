@@ -142,6 +142,10 @@ function accountId(entry) {
   return entry.accountId || primaryAccount.id;
 }
 
+function visibleOccurrences() {
+  return occurrences(accountView ? records.filter((entry) => accountId(entry) === accountView) : records);
+}
+
 function accountName(entry) {
   return settings.accounts.find((account) => account.id === accountId(entry))?.name;
 }
@@ -258,7 +262,7 @@ function render() {
   const today = dateKey();
   const current = today.slice(0, 7);
   renderAccounts();
-  const entries = occurrences(accountView ? records.filter((entry) => accountId(entry) === accountView) : records);
+  const entries = visibleOccurrences();
   const { income, expense } = totals(entries, month);
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
@@ -384,7 +388,7 @@ get("remove").onclick = () => {
 function notify(force = false) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   const today = dateKey();
-  const alerts = alertEntries(occurrences(records), today);
+  const alerts = alertEntries(visibleOccurrences(), today);
   if (!alerts.length) return;
   try {
     if (!force && localStorage.getItem(notificationKey) === today) return;
