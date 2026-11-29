@@ -1087,11 +1087,11 @@ get("reset-form").onsubmit = (event) => {
 
 const guestThemeKey = "balance.theme.guest.v1";
 const allowedThemes = ["green", "blue", "pink"];
-let signedInForTheme = false;
+let themeKey = guestThemeKey;
 
-function guestTheme() {
+function readTheme(key) {
   try {
-    return localStorage.getItem(guestThemeKey);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -1105,26 +1105,36 @@ function applyTheme(value) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--page").trim();
 }
 
-get("theme").onchange = async ({ target }) => {
+function setThemeProfile(id, legacyTheme) {
+  themeKey = id ? "balance.theme.device.v1:" + id : guestThemeKey;
+  const saved = readTheme(themeKey);
+  if (allowedThemes.includes(saved)) {
+    applyTheme(saved);
+    return;
+  }
+  const fallback = readTheme(guestThemeKey) ?? legacyTheme;
+  applyTheme(fallback);
+  if (id && allowedThemes.includes(fallback)) {
+    try {
+      localStorage.setItem(themeKey, fallback);
+    } catch {
+      // The color still applies for this visit.
+    }
+  }
+}
+
+get("theme").onchange = ({ target }) => {
   const next = target.value;
   if (!allowedThemes.includes(next)) return;
-  target.disabled = true;
+  applyTheme(next);
   try {
-    if (signedInForTheme) {
-      if (!await cloud.setTheme(next)) throw new Error();
-    } else {
-      localStorage.setItem(guestThemeKey, next);
-      applyTheme(next);
-    }
+    localStorage.setItem(themeKey, next);
   } catch {
-    target.value = document.documentElement.dataset.theme;
-    toast("No se pudo guardar el color.");
-  } finally {
-    target.disabled = false;
+    toast("El color se aplicó para esta visita. No se pudo guardar en este dispositivo.");
   }
 };
 
-applyTheme(guestTheme());
+applyTheme(readTheme(guestThemeKey));
 
 render();
 if (activeView === "settings") get("cloud-title").focus();
@@ -1132,11 +1142,7 @@ notify();
 cloud = connectCloud({
   get, toast,
   onHouseholdSession: (id) => sharing.session(id),
-  onTheme: (theme, signedIn) => {
-    signedInForTheme = signedIn;
-    applyTheme(signedIn ? theme : guestTheme());
-    get("theme-scope").textContent = signedIn ? "Guardado en tu usuario." : "Guardado en este navegador.";
-  },
+  onThemeProfile: setThemeProfile,
   read: () => ({ records, settings }),
   empty: { records: [], settings: defaultSettings },
   normalize: (state) => JSON.parse(JSON.stringify({

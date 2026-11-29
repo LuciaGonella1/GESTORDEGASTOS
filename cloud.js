@@ -13,7 +13,7 @@ function readStored(key) {
   return JSON.parse(localStorage.getItem(key));
 }
 
-export function connectCloud({ get, toast, read, restore, normalize, empty, onTheme, onHouseholdSession }) {
+export function connectCloud({ get, toast, read, restore, normalize, empty, onThemeProfile, onHouseholdSession }) {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const status = get("cloud-status");
@@ -99,7 +99,6 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
       }
       if (joinedNow) joiningDevice = false;
     }
-    onTheme(next?.user_metadata?.balance_theme, Boolean(next));
     get("device-password").closest("details").hidden =
       !next?.email || next.email.endsWith("@balance-device.invalid");
     if (initialized && user?.id === next?.id) {
@@ -112,6 +111,7 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
     if (channel) void client.removeChannel(channel);
     channel = null;
     user = next;
+    onThemeProfile(user?.id ?? null, user?.user_metadata?.balance_theme);
     base = null;
     usable = false;
     initialChoice = "";
@@ -298,14 +298,6 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
       if (version !== sessionVersion) throw new Error("Session changed");
       if (result.error) throw result.error;
       return result.data;
-    },
-    async setTheme(theme) {
-      if (!user) return false;
-      const version = sessionVersion;
-      const { data, error } = await client.auth.updateUser({ data: { balance_theme: theme } });
-      if (error || sessionVersion !== version || data?.user?.id !== user?.id) return false;
-      onTheme(theme, true);
-      return true;
     },
   };
 }
