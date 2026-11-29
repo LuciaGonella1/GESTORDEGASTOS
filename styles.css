@@ -347,3 +347,5 @@ dialog {
   .investment-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
   .investment-row button { grid-column: 2; justify-self: end; }
 }
+
+#expense-method-slot { display: none; }

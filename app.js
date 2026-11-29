@@ -1,4 +1,4 @@
-import { connectInvestments } from "./investments.js";
+import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
@@ -325,7 +325,7 @@ function renderRows(entries, today) {
     const description = element("td", undefined, "movement-name");
     const isTransfer = entry.type === "transfer";
     const subtitle = isTransfer ? accountName(entry) + " → " + accountName({ accountId: entry.toAccountId })
-      : [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+      : [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
     const status = element("td", undefined, "movement-status");
@@ -387,6 +387,8 @@ function render() {
   renderSettings();
 }
 
+field("institution").append(...institutions.map((name) => new Option(name, name)));
+
 function syncForm() {
   const supportsInstallments = field("type").value === "expense" && field("method").value === "Tarjeta de crédito";
   for (const [label, name, show] of [
@@ -399,6 +401,16 @@ function syncForm() {
   }
   const card = supportsInstallments ? selectedCard() : null;
   const income = field("type").value === "income";
+  const incomeFields = get("income-method-fields");
+  const methodLabel = get("movement-method");
+  const expenseSlot = get("expense-method-slot");
+  incomeFields.hidden = !income;
+  if (income && methodLabel.parentElement !== incomeFields) incomeFields.prepend(methodLabel);
+  if (!income && methodLabel.previousElementSibling !== expenseSlot) expenseSlot.after(methodLabel);
+  methodLabel.firstChild.textContent = income ? "Medio de cobro" : "Medio de pago";
+  const showInstitution = income && field("method").value === "Transferencia";
+  get("income-institution").hidden = !showInstitution;
+  field("institution").disabled = !showInstitution;
   if (!editing) get("form-title").textContent = income ? "Agregar ingreso" : "Agregar gasto";
   field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : income ? "Fecha de cobro" : "Vencimiento";
   get("settled-text").textContent = income ? "Ya lo cobré" : "Ya lo pagué";
@@ -449,6 +461,7 @@ function openEditor(record, type = "expense") {
   if (editing) {
     for (const name of ["title", "type", "category", "method", "note", "date", "count"]) field(name).value = editing[name];
     field("amount").value = editing.amount / 100;
+    field("institution").value = editing.institution ?? "";
     field("repeat").value = editing.repeat ?? 1;
     field("settled").checked = editing.paid.includes(0);
   }
@@ -457,6 +470,7 @@ function openEditor(record, type = "expense") {
 }
 
 form.addEventListener("input", syncForm);
+form.addEventListener("change", syncForm);
 form.addEventListener("invalid", (event) => {
   if (event.target.closest("#movement-options")) get("movement-options").open = true;
 }, true);
@@ -485,6 +499,9 @@ form.addEventListener("submit", (event) => {
   const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid, installmentPayments };
   delete record.cardId;
   delete record.settled;
+  if (record.type !== "income" || record.method !== "Transferencia" || !institutions.includes(record.institution)) {
+    delete record.institution;
+  }
   if (record.type === "expense" && editing?.householdItemId) {
     record.householdItemId = editing.householdItemId;
     record.householdListId = editing.householdListId;

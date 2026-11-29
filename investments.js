@@ -1,4 +1,4 @@
-const institutions = ["Galicia", "Santander", "Mercado Pago", "Naranja X", "Nación"];
+export const institutions = ["Galicia", "Santander", "Mercado Pago", "Naranja X", "Nación"];
 const currencies = {
   ARS: new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", currencyDisplay: "code" }),
   USD: new Intl.NumberFormat("es-AR", { style: "currency", currency: "USD", currencyDisplay: "code" }),
