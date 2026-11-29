@@ -52,3 +52,12 @@ Podés crear una contraseña después de iniciar sesión si querés usar ese
 correo y contraseña para abrir Balance en el otro dispositivo. El esquema
 habilita Realtime para los cambios de la copia personal. Balance también
 consulta periódicamente mientras está en primer plano.
+
+### Vincular un dispositivo sin correo
+
+Habilitá **Anonymous Sign-Ins** en Supabase, aplicá
+`supabase/device-link.sql` y configurá `SUPABASE_SERVICE_ROLE_KEY` en
+Vercel como variable privada del servidor. En el dispositivo con tus
+datos, elegí **Conectar dispositivos → Conectar otro dispositivo**.
+Abrí el enlace en el segundo dispositivo o pegá el código dentro de
+Balance si usás el acceso directo del iPhone. El código es de un solo uso.

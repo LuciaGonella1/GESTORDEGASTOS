@@ -355,3 +355,8 @@ dialog {
 .cloud-settings form button, .cloud-settings details { margin-top: 10px; }
 .cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cloud-actions:empty { display: none; }
+
+.device-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.device-pairing { border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: 12px; }
+#device-code-panel { max-width: 400px; margin-top: 12px; }
+#device-code { display: block; width: 100%; margin-top: 5px; }

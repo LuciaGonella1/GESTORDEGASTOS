@@ -58,7 +58,7 @@ try {
 } catch {
   preferredAccount = "";
 }
-let activeView = "ledger";
+let activeView = new URLSearchParams(location.search).has("conectar") ? "settings" : "ledger";
 let settings = defaultSettings;
 try {
   settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(settingsKey)) };
@@ -794,6 +794,14 @@ for (const [view, { button, title }] of Object.entries(views)) {
     get(title).focus();
   };
 }
+function openDeviceSync() {
+  activeView = "settings";
+  setSidebar(false);
+  renderNavigation();
+  get("cloud-title").focus();
+}
+get("open-device-sync").onclick = openDeviceSync;
+get("sidebar-connect").onclick = openDeviceSync;
 get("close").onclick = () => get("editor").close();
 get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7); render(); };
 get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
@@ -1119,6 +1127,7 @@ get("theme").onchange = async ({ target }) => {
 applyTheme(guestTheme());
 
 render();
+if (activeView === "settings") get("cloud-title").focus();
 notify();
 cloud = connectCloud({
   get, toast,

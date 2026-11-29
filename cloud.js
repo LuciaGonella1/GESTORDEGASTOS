@@ -1,10 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
+import { connectDeviceLink } from "./device-link.js";
 import { combineDeviceState, mergeState, sameState } from "./cloud-state.js";
 
 const ownerKey = "balance.sync.owner.v1";
 const guestKey = "balance.sync.guest.v1";
+const pendingJoinKey = "balance.sync.device-join-pending.v1";
 const profileKey = (id) => "balance.sync.profile.v1:" + id;
 const backupKey = (id) => "balance.sync.import-backup.v1:" + id;
+const joinKey = (id) => "balance.sync.device-join.v1:" + id;
 
 function readStored(key) {
   return JSON.parse(localStorage.getItem(key));
@@ -30,6 +33,8 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
   let usable = false;
   let sessionVersion = 0;
   let initialChoice = "";
+  let joiningDevice = false;
+  let receivedLink = false;
 
   function switchLocalUser(id) {
     const oldOwner = localStorage.getItem(ownerKey);
@@ -65,6 +70,8 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
     if (!sameState(current, display)) restore(display);
     base = confirmed;
     localStorage.setItem(profileKey(id), JSON.stringify({ base }));
+    if (receivedLink) localStorage.removeItem(joinKey(id));
+    receivedLink = false;
     initialChoice = "";
     showChoices(false);
     showBackup();
@@ -80,13 +87,27 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
     status.textContent = "Este dispositivo y la nube tienen datos distintos. Elegí cómo continuar. Guardaremos una copia de los datos de este dispositivo.";
   }
 
-  async function setUser(next) {
+  async function setUser(next, event) {
+    let joinedNow = false;
+    if (next && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+      joinedNow = joiningDevice;
+      try {
+        joinedNow ||= localStorage.getItem(pendingJoinKey) === "1";
+        if (joinedNow) localStorage.removeItem(pendingJoinKey);
+      } catch {
+        // In-memory intent still applies when persisted browser storage is unavailable.
+      }
+      if (joinedNow) joiningDevice = false;
+    }
     onTheme(next?.user_metadata?.balance_theme, Boolean(next));
+    get("device-password").closest("details").hidden =
+      !next?.email || next.email.endsWith("@balance-device.invalid");
     if (initialized && user?.id === next?.id) {
       user = next;
       return;
     }
     initialized = true;
+    pairing.reset();
     sessionVersion++;
     if (channel) void client.removeChannel(channel);
     channel = null;
@@ -94,12 +115,17 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
     base = null;
     usable = false;
     initialChoice = "";
+    receivedLink = false;
     get("login").hidden = Boolean(user);
     get("cloud-options").hidden = !user;
     get("storage-label").textContent = "Moneda ARS · Datos guardados en este navegador";
     showChoices(false);
     try {
       base = switchLocalUser(user?.id ?? null);
+      if (user && base === null) {
+        if (joinedNow) localStorage.setItem(joinKey(user.id), "1");
+        receivedLink = Boolean(localStorage.getItem(joinKey(user.id)));
+      }
       showBackup();
       usable = Boolean(user);
     } catch {
@@ -141,7 +167,7 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
       const remote = data ? normalize(data.state) : emptyState;
       let merged;
       if (base === null) {
-        if (data && !sameState(local, emptyState) && !sameState(local, remote)) {
+        if ((data || receivedLink) && !sameState(local, emptyState) && !sameState(local, remote)) {
           if (!initialChoice) {
             pauseForConflict();
             return;
@@ -236,8 +262,21 @@ export function connectCloud({ get, toast, read, restore, normalize, empty, onTh
     if (error) toast("No se pudo cerrar la sesión.");
   };
 
-  client.auth.onAuthStateChange((_event, session) => {
-    setTimeout(() => { void setUser(session?.user ?? null); }, 0);
+  const pairing = connectDeviceLink({
+    client, get,
+    joining: (value) => {
+      joiningDevice = value;
+      try {
+        if (value) localStorage.setItem(pendingJoinKey, "1");
+        else localStorage.removeItem(pendingJoinKey);
+      } catch {
+        // The current page can still handle the join.
+      }
+    },
+    ready: (id) => user?.id === id && base !== null && sameState(base, normalize(read())),
+  });
+  client.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => { void setUser(session?.user ?? null, event); }, 0);
   });
   document.addEventListener("close", requestSync, true);
   window.addEventListener("online", requestSync);

@@ -26,13 +26,17 @@
       <button id="open-ledger" type="button" aria-controls="ledger-view" aria-current="page">Gestor</button>
       <button id="open-household" type="button" aria-controls="household-view" hidden>Cosas del hogar</button>
       <button id="open-investments" type="button" aria-controls="investments-view">Inversiones</button>
+      <button id="sidebar-connect" type="button" aria-controls="ajustes">Conectar dispositivos</button>
       <button id="open-settings" type="button" aria-controls="ajustes">Ajustes</button>
     </nav>
   </aside>
   <div id="sidebar-backdrop" aria-hidden="true"></div>
   <main id="inicio">
     <section id="ledger-view" aria-labelledby="ledger-title">
-      <div class="page-heading"><h1 id="ledger-title" tabindex="-1">Mi mes</h1></div>
+      <div class="page-heading device-heading">
+        <h1 id="ledger-title" tabindex="-1">Mi mes</h1>
+        <button id="open-device-sync" class="quiet" type="button">Conectar dispositivos</button>
+      </div>
   <section class="period" aria-label="Período"><div class="month"><button id="prev" aria-label="Mes anterior">‹</button><strong id="month"></strong><button id="next" aria-label="Mes siguiente">›</button></div><button id="today" class="quiet">Ir a este mes</button><span id="period-label" class="badge"></span></section>
   <section class="metrics" aria-label="Totales del mes">
     <article><span>Ingresos</span><strong id="income"></strong></article>
@@ -119,8 +123,25 @@
       <label class="checkbox"><input id="email-alerts" type="checkbox" disabled> Recibir recordatorios por correo con la app cerrada</label></div>
     </div>
     <section class="cloud-settings" aria-labelledby="cloud-title">
-      <h2 id="cloud-title">Sincronización entre dispositivos</h2>
+      <h2 id="cloud-title" tabindex="-1">Conectar dispositivos</h2>
       <p id="cloud-status" role="status"></p>
+      <div id="device-pairing" class="device-pairing" hidden>
+        <button id="generate-device-link" class="primary" type="button">Conectar otro dispositivo</button>
+        <p>Generá un enlace desde el dispositivo que tiene tus datos.</p>
+        <div id="device-code-panel" hidden>
+          <label for="device-code">Código de un solo uso</label>
+          <input id="device-code" readonly spellcheck="false">
+          <div class="cloud-actions">
+            <button id="copy-device-link" type="button">Copiar enlace</button>
+            <button id="copy-device-code" type="button">Copiar código</button>
+          </div>
+        </div>
+        <form id="link-device-form">
+          <label>Ya tengo un código o enlace<input name="code" autocomplete="off" spellcheck="false" maxlength="300" required></label>
+          <button type="submit">Vincular este dispositivo</button>
+        </form>
+        <p id="device-link-status" role="status"></p>
+      </div>
       <form id="login" hidden>
         <label>Correo<input name="email" type="email" autocomplete="email" required></label>
         <label>Contraseña, si ya tenés una<input name="password" type="password" autocomplete="current-password"></label>
