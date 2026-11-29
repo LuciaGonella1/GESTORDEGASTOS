@@ -327,3 +327,23 @@ dialog {
   .household-item { grid-template-columns: minmax(0, 1fr) auto; }
   .household-item-actions { grid-column: 1 / -1; }
 }
+
+.investments-heading { margin-bottom: 16px; }
+.investment-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#investments-list { margin: 0; list-style: none; }
+.investment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.investment-row + .investment-row { border-top: 1px solid var(--line); }
+.investment-description { min-width: 0; overflow-wrap: anywhere; }
+.investment-description small { display: block; margin-top: 4px; color: var(--muted); }
+.investment-value { text-align: right; }
+#investment-error { color: #972e2b; }
+@media (max-width: 520px) {
+  .investment-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .investment-row button { grid-column: 2; justify-self: end; }
+}

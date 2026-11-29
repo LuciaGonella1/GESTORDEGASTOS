@@ -1,3 +1,4 @@
+import { connectInvestments } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
@@ -47,7 +48,7 @@ let records;
 const settingsKey = "balance.settings.v2";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, lead: 7, emailAlerts: false,
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
 };
 let accountView = "";
 let activeView = "ledger";
@@ -554,6 +555,7 @@ const mobileSidebar = window.matchMedia("(max-width: 760px)");
 const views = {
   ledger: { panel: "ledger-view", button: "open-ledger", title: "ledger-title" },
   household: { panel: "household-view", button: "open-household", title: "household-title" },
+  investments: { panel: "investments-view", button: "open-investments", title: "investments-title" },
   settings: { panel: "ajustes", button: "open-settings", title: "settings-title" },
 };
 function localHousehold(id) {
@@ -710,6 +712,12 @@ purchaseForm.onsubmit = async (event) => {
   }
 };
 
+const investments = connectInvestments({
+  get, element, toast, dateKey,
+  read: () => settings.investments,
+  write: (entries) => saveSettings({ ...settings, investments: entries }),
+});
+
 function renderNavigation() {
   const account = settings.accounts.find((item) => item.id === accountView);
   const hasHousehold = account?.name.trim().toLocaleLowerCase("es-AR") === "hogar";
@@ -720,6 +728,7 @@ function renderNavigation() {
     if (activeView === view) get(button).setAttribute("aria-current", "page");
     else get(button).removeAttribute("aria-current");
   }
+  if (activeView === "investments") investments.render();
   if (activeView === "household") {
     sharing.render();
     household.render(accountView);
