@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardDueDate, dailyBalances, occurrences, reminderEntries } from "../ledger.js";
+import { cardDueDate, dailyBalances, occurrences, reminderEntries, totals } from "../ledger.js";
 
 test("card cutoff advances dates after closing and restores the contractual day after February", () => {
   assert.equal(cardDueDate("2027-01-20", 20, 10), "2027-02-10");
@@ -30,4 +30,24 @@ test("daily projection detects shortfalls even when the month closes positive", 
   assert.equal(days.length, 28);
   assert.equal(days[2].balance, -5000);
   assert.equal(days.at(-1).balance, 15000);
+});
+
+test("a transfer affects only its two accounts and cancels in consolidated totals", () => {
+  const month = "2027-04";
+  const records = [
+    { type: "income", amount: 10000, count: 1, paid: [0], date: "2027-04-01" },
+    { type: "transfer", accountId: "principal", toAccountId: "wallet", amount: 3000, date: "2027-04-02" },
+  ];
+  const source = occurrences(records, "principal");
+  const target = occurrences(records, "wallet");
+  const combined = occurrences(records);
+  assert.deepEqual(totals(source, month), { income: 10000, expense: 0, transfer: -3000 });
+  assert.deepEqual(totals(target, month), { income: 0, expense: 0, transfer: 3000 });
+  assert.deepEqual(totals(combined, month), { income: 10000, expense: 0, transfer: 0 });
+  assert.deepEqual(occurrences(records, "other"), []);
+  assert.equal(combined.filter((entry) => entry.type === "transfer").length, 1);
+  assert.equal(dailyBalances(source, month, 0).at(-1).balance, 7000);
+  assert.equal(dailyBalances(target, month, 0).at(-1).balance, 3000);
+  assert.equal(dailyBalances(combined, month, 0).at(-1).balance, 10000);
+  assert.deepEqual(reminderEntries(combined, "2027-04-03", 7), []);
 });

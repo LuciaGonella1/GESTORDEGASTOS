@@ -1,6 +1,6 @@
 import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
-import { dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
+import { accountId, PRIMARY_ACCOUNT_ID, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("form");
@@ -42,7 +42,7 @@ function withoutUntouchedExamples(items) {
 
 let records;
 const settingsKey = "balance.settings.v2";
-const primaryAccount = { id: "principal", name: "Principal" };
+const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
   cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, lead: 7, emailAlerts: false,
 };
@@ -138,12 +138,8 @@ function renderChart(entries) {
   }));
 }
 
-function accountId(entry) {
-  return entry.accountId || primaryAccount.id;
-}
-
 function visibleOccurrences() {
-  return occurrences(accountView ? records.filter((entry) => accountId(entry) === accountView) : records);
+  return occurrences(records, accountView);
 }
 
 function accountName(entry) {
@@ -227,7 +223,9 @@ function renderRows(entries, today) {
   const rows = visible.map((entry) => {
     const row = element("tr");
     const description = element("td", undefined, "movement-name");
-    const subtitle = [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+    const isTransfer = entry.type === "transfer";
+    const subtitle = isTransfer ? accountName(entry) + " → " + accountName({ accountId: entry.toAccountId })
+      : [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
     const status = element("td", undefined, "movement-status");
@@ -235,11 +233,18 @@ function renderRows(entries, today) {
     const actions = element("td", undefined, "movement-actions");
     const buttons = element("div", undefined, "row-actions");
     const edit = element("button", "Editar");
-    edit.onclick = () => openEditor(records.find((record) => record.id === entry.id));
-    buttons.append(paymentButton(entry), edit);
+    edit.onclick = () => {
+      const record = records.find((item) => item.id === entry.id);
+      if (isTransfer) openTransfer(record);
+      else openEditor(record);
+    };
+    if (!isTransfer) buttons.append(paymentButton(entry));
+    buttons.append(edit);
     actions.append(buttons);
+    const direction = isTransfer ? Math.sign(entry.transferDelta) : entry.type === "income" ? 1 : -1;
+    const sign = direction > 0 ? "+" : direction < 0 ? "−" : "";
     row.append(description, element("td", shortDate.format(new Date(entry.date)), "movement-date"), status,
-      element("td", (entry.type === "income" ? "+" : "−") + money(entry.amount), entry.type === "income" ? "movement-amount positive" : "movement-amount"), actions);
+      element("td", sign + money(entry.amount), direction > 0 ? "movement-amount positive" : "movement-amount"), actions);
     return accessibleRow(row);
   });
   if (!rows.length) {
@@ -263,12 +268,14 @@ function render() {
   const current = today.slice(0, 7);
   renderAccounts();
   const entries = visibleOccurrences();
-  const { income, expense } = totals(entries, month);
+  const { income, expense, transfer } = totals(entries, month);
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
   get("income").textContent = money(income);
   get("expenses").textContent = money(expense);
-  get("balance").textContent = money(income - expense);
+  get("balance").textContent = money(income - expense + transfer);
+  get("transfer-net").hidden = !transfer;
+  get("transfer-net").textContent = "Transferencias netas · " + money(transfer);
   renderChart(entries);
   renderAlerts(entries, today);
   renderRows(entries, today);
@@ -533,6 +540,69 @@ cardForm.onsubmit = (event) => {
   const card = { id: activeCard?.id ?? crypto.randomUUID(), name, closing: Number(data.get("closing")), due: Number(data.get("due")) };
   const cards = activeCard ? settings.cards.map((item) => item.id === card.id ? card : item) : [...settings.cards, card];
   if (saveSettings({ ...settings, cards })) get("card-editor").close();
+};
+
+const transferForm = get("transfer-form");
+const transferField = (name) => transferForm.elements.namedItem(name);
+let editingTransfer = null;
+
+function openTransfer(record = null) {
+  if (settings.accounts.length < 2) {
+    toast("Creá una segunda cuenta para poder transferir.");
+    makeAccountEditor();
+    return;
+  }
+  editingTransfer = record;
+  transferForm.reset();
+  get("transfer-title").textContent = record ? "Editar transferencia" : "Transferir entre cuentas";
+  get("transfer-error").textContent = "";
+  get("delete-transfer").hidden = !record;
+  for (const field of ["accountId", "toAccountId"]) {
+    transferField(field).replaceChildren(...settings.accounts.map((account) => new Option(account.name, account.id)));
+  }
+  transferField("accountId").value = record?.accountId ?? (accountView || primaryAccount.id);
+  transferField("toAccountId").value = record?.toAccountId ??
+    settings.accounts.find((account) => account.id !== transferField("accountId").value).id;
+  transferField("amount").value = record ? record.amount / 100 : "";
+  transferField("date").value = record?.date ?? (month === dateKey().slice(0, 7) ? dateKey() : month + "-01");
+  transferField("note").value = record?.note ?? "";
+  get("transfer-editor").showModal();
+}
+
+get("open-transfer").onclick = () => openTransfer();
+get("transfer-close").onclick = () => get("transfer-editor").close();
+transferForm.oninput = () => { get("transfer-error").textContent = ""; };
+transferForm.onsubmit = (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(transferForm));
+  const validAccount = (id) => settings.accounts.some((account) => account.id === id);
+  if (data.accountId === data.toAccountId || !validAccount(data.accountId) || !validAccount(data.toAccountId)) {
+    get("transfer-error").textContent = "Elegí dos cuentas distintas.";
+    return;
+  }
+  const amount = Math.round(Number(data.amount) * 100);
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 99999999999 || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number(data.date.slice(0, 4)) < 1900 ||
+      Number(data.date.slice(0, 4)) > 9900) {
+    get("transfer-error").textContent = "Ingresá un monto positivo y una fecha válida.";
+    return;
+  }
+  const record = { ...data, id: editingTransfer?.id ?? crypto.randomUUID(), type: "transfer", title: "Transferencia", amount };
+  const next = editingTransfer ? records.map((item) => item.id === record.id ? record : item) : [...records, record];
+  if (save(next)) {
+    if (accountView && accountView !== record.accountId && accountView !== record.toAccountId) accountView = record.accountId;
+    month = record.date.slice(0, 7);
+    get("filter").value = "all";
+    render();
+    get("transfer-editor").close();
+    toast("Transferencia guardada");
+  }
+};
+get("delete-transfer").onclick = () => {
+  if (confirm("¿Eliminar la transferencia de ambas cuentas?") &&
+      save(records.filter((record) => record.id !== editingTransfer.id))) {
+    get("transfer-editor").close();
+    toast("Transferencia eliminada");
+  }
 };
 
 let importRequest = 0;

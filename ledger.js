@@ -1,4 +1,9 @@
 export const DAY = 86400000;
+export const PRIMARY_ACCOUNT_ID = "principal";
+
+export function accountId(entry) {
+  return entry.accountId || PRIMARY_ACCOUNT_ID;
+}
 
 export function dateKey(date = new Date()) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
@@ -16,8 +21,16 @@ export function daysUntil(date, today) {
   return (Date.parse(date) - Date.parse(today)) / DAY;
 }
 
-export function occurrences(records) {
+export function occurrences(records, account = "") {
   return records.flatMap((record) => {
+    if (record.type === "transfer") {
+      const from = accountId(record);
+      const to = record.toAccountId;
+      if (account && account !== from && account !== to) return [];
+      const transferDelta = account === from ? -record.amount : account === to ? record.amount : 0;
+      return [{ ...record, transferDelta, settled: true }];
+    }
+    if (account && accountId(record) !== account) return [];
     const base = Math.floor(record.amount / record.count);
     const remainder = record.amount % record.count;
     const firstDue = record.card ? cardDueDate(record.date, record.card.closing, record.card.due) : record.date;
@@ -34,14 +47,17 @@ export function occurrences(records) {
 }
 
 export function totals(entries, month) {
-  const result = { income: 0, expense: 0 };
+  const result = { income: 0, expense: 0, transfer: 0 };
   for (const entry of entries) {
-    if (entry.date.startsWith(month)) result[entry.type] += entry.amount;
+    if (!entry.date.startsWith(month)) continue;
+    if (entry.type === "transfer") result.transfer += entry.transferDelta;
+    else result[entry.type] += entry.amount;
   }
   return result;
 }
 
 export function paymentStatus(entry, today, lead = 7) {
+  if (entry.type === "transfer") return ["", "Entre cuentas"];
   if (entry.settled) return ["paid", entry.type === "income" ? "Cobrado" : "Pagado"];
   const days = daysUntil(entry.date, today);
   if (days < 0) return ["late", "Vencido"];
@@ -68,7 +84,7 @@ export function dailyBalances(entries, month, opening) {
   const changes = new Map();
   for (const entry of entries) {
     if (!entry.date.startsWith(month)) continue;
-    const signed = entry.type === "income" ? entry.amount : -entry.amount;
+    const signed = entry.type === "transfer" ? entry.transferDelta : entry.type === "income" ? entry.amount : -entry.amount;
     changes.set(entry.date, (changes.get(entry.date) ?? 0) + signed);
   }
   const days = Number(dayInMonth(month, 31).slice(-2));

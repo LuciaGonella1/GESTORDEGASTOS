@@ -22,18 +22,19 @@
   <section class="metrics" aria-label="Totales del mes">
     <article><span>Ingresos</span><strong id="income"></strong></article>
     <article><span>Gastos</span><strong id="expenses"></strong></article>
-    <article class="balance"><span>Saldo previsto</span><strong id="balance"></strong></article>
+    <article class="balance"><span>Saldo previsto</span><strong id="balance"></strong><small id="transfer-net" hidden></small></article>
   </section>
   <div class="quick-actions" aria-label="Agregar movimiento">
     <button id="add" class="primary" type="button">＋ Agregar gasto</button>
     <button id="add-income" type="button">＋ Agregar ingreso</button>
+    <button id="open-transfer" type="button">⇄ Transferir</button>
     <button id="open-import" type="button">Importar CSV</button>
   </div>
   <details class="panel extra" id="vencimientos">
     <summary><span>Pagos por revisar <span id="alert-count" class="badge"></span></span></summary>
     <p id="alert-window"></p><div id="alerts"></div>
   </details>
-  <section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos <span id="count" class="badge"></span></h2></div><label class="filter">Filtrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Movimiento</th><th role="columnheader">Fecha</th><th role="columnheader">Estado</th><th role="columnheader">Monto</th><th role="columnheader">Acciones</th></tr></thead><tbody id="rows" role="rowgroup"></tbody></table></div></section>
+  <section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos <span id="count" class="badge"></span></h2></div><label class="filter">Filtrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="transfer">Transferencias</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Movimiento</th><th role="columnheader">Fecha</th><th role="columnheader">Estado</th><th role="columnheader">Monto</th><th role="columnheader">Acciones</th></tr></thead><tbody id="rows" role="rowgroup"></tbody></table></div></section>
 
   <details class="panel extra" id="proyeccion">
     <summary>Ver proyección</summary>
@@ -69,6 +70,23 @@
     <label>Nombre de la cuenta<input name="name" placeholder="Ej. Efectivo o banco" maxlength="60" required autofocus></label>
     <p id="account-error" role="alert"></p>
     <div class="form-actions"><button class="primary" type="submit">Guardar cuenta</button></div>
+  </form>
+</dialog>
+<dialog id="transfer-editor" aria-labelledby="transfer-title">
+  <form id="transfer-form">
+    <div class="dialog-head"><h2 id="transfer-title">Transferir entre cuentas</h2><button id="transfer-close" type="button" aria-label="Cerrar">×</button></div>
+    <div class="fields">
+      <label>Desde<select name="accountId" required></select></label>
+      <label>Hacia<select name="toAccountId" required></select></label>
+      <label>Monto (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+      <label>Fecha<input name="date" type="date" required></label>
+    </div>
+    <label>Detalle (opcional)<textarea name="note" maxlength="1000" rows="2"></textarea></label>
+    <p id="transfer-error" role="alert"></p>
+    <div class="form-actions">
+      <button id="delete-transfer" class="danger" type="button" hidden>Eliminar transferencia</button>
+      <button class="primary" type="submit">Guardar transferencia</button>
+    </div>
   </form>
 </dialog>
 <dialog id="import-editor" aria-labelledby="import-title">
