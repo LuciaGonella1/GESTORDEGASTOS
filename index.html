@@ -62,7 +62,7 @@
       <div class="legend"><span>Ingresos</span><span>Gastos</span></div><figure id="chart"></figure>
       <section class="panel extra" id="saldo-diario">
         <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
-        <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div><p id="opening-hint" hidden>Elegí una cuenta para editar su saldo inicial.</p>
+        <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div>
         <div id="daily-chart" class="daily-chart" role="group" aria-label="Saldo previsto por día"></div>
         <p id="daily-scroll-hint" class="daily-scroll-hint">Deslizá el gráfico para ver más días.</p>
         <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
@@ -107,6 +107,7 @@
         <article><span>Invertido en pesos</span><strong id="investments-ars"></strong></article>
         <article><span>Invertido en dólares</span><strong id="investments-usd"></strong></article>
       </div>
+      <p id="investments-account" class="investment-account"></p>
       <ul id="investments-list" class="panel" aria-label="Inversiones registradas"></ul>
     </section>
     <section class="panel" id="ajustes" aria-labelledby="settings-title" hidden>
@@ -163,6 +164,11 @@
         </details>
         <button id="logout" type="button">Cerrar sesión en este dispositivo</button>
       </div>
+    </section>
+    <section id="investments-unassigned" class="cloud-settings" hidden>
+      <h2>Inversiones por asignar</h2>
+      <p>Elegí la cuenta de cada inversión registrada antes de esta actualización.</p>
+      <ul id="investments-unassigned-list" aria-label="Inversiones por asignar"></ul>
     </section>
     <div class="reset-section"><button id="open-reset" class="danger" type="button">Reiniciar mis datos</button></div>
     </section>
@@ -233,6 +239,7 @@
       <label>Importe<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
       <label>Moneda<select name="currency"><option value="ARS">Pesos (ARS)</option><option value="USD">Dólares (USD)</option></select></label>
     </div>
+    <label>Cuenta<select name="accountId" required></select></label>
     <label>Banco o billetera<select name="institution"><option value="">Fuera de un banco o billetera</option></select></label>
     <label>Fecha<input name="date" type="date" min="1900-01-01" max="9900-12-31" required></label>
     <p id="investment-error" role="alert"></p>

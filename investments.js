@@ -10,7 +10,11 @@ export function investmentTotals(entries) {
   return totals;
 }
 
-export function connectInvestments({ get, element, toast, dateKey, read, write }) {
+export function investmentsForAccount(entries, id) {
+  return id ? entries.filter((entry) => entry.accountId === id) : [];
+}
+
+export function connectInvestments({ get, element, toast, dateKey, accounts, selectedAccount, read, write }) {
   const dialog = get("investment-editor");
   const form = get("investment-form");
   const field = (name) => form.elements.namedItem(name);
@@ -27,6 +31,11 @@ export function connectInvestments({ get, element, toast, dateKey, read, write }
     get("investment-editor-title").textContent = entry ? "Editar inversión" : "Agregar inversión";
     get("investment-delete").hidden = !entry;
     field("date").value = entry?.date ?? dateKey();
+    const choices = accounts();
+    field("accountId").replaceChildren(new Option("Elegí una cuenta", ""),
+      ...choices.map((account) => new Option(account.name, account.id)));
+    const id = entry ? entry.accountId : selectedAccount();
+    field("accountId").value = choices.some((account) => account.id === id) ? id : "";
     if (entry) {
       field("name").value = entry.name;
       field("amount").value = entry.amount / 100;
@@ -36,25 +45,39 @@ export function connectInvestments({ get, element, toast, dateKey, read, write }
     dialog.showModal();
   }
 
-  function render() {
-    const entries = read();
-    const totals = investmentTotals(entries);
-    get("investments-ars").textContent = format(totals.ARS, "ARS");
-    get("investments-usd").textContent = format(totals.USD, "USD");
+  function renderRows(list, entries, buttonLabel) {
     const rows = [...entries].sort((a, b) => b.date.localeCompare(a.date)).map((entry) => {
       const row = element("li", undefined, "investment-row");
       const description = element("div", undefined, "investment-description");
       description.append(element("strong", entry.name), element("small",
         (entry.institution || "Fuera de un banco o billetera") + " · " + dateFormat.format(new Date(entry.date))));
-      const edit = element("button", "Editar");
+      const edit = element("button", buttonLabel);
       edit.type = "button";
-      edit.setAttribute("aria-label", "Editar " + entry.name);
+      edit.setAttribute("aria-label", buttonLabel + " " + entry.name);
       edit.onclick = () => open(entry);
       row.append(description, element("strong", format(entry.amount, entry.currency), "investment-value"), edit);
       return row;
     });
-    get("investments-list").replaceChildren(...(rows.length ? rows :
-      [element("li", "Todavía no registraste inversiones.", "empty")]));
+    list.replaceChildren(...rows);
+  }
+
+  function render() {
+    const id = selectedAccount();
+    const entries = investmentsForAccount(read(), id);
+    const totals = investmentTotals(entries);
+    get("investments-ars").textContent = format(totals.ARS, "ARS");
+    get("investments-usd").textContent = format(totals.USD, "USD");
+    get("investments-account").textContent = accounts().find((account) => account.id === id)?.name ?? "";
+    const list = get("investments-list");
+    renderRows(list, entries, "Editar");
+    if (!entries.length) list.append(element("li", "Esta cuenta todavía no tiene inversiones.", "empty"));
+  }
+
+  function renderUnassigned() {
+    const known = new Set(accounts().map((account) => account.id));
+    const entries = read().filter((entry) => !known.has(entry.accountId));
+    get("investments-unassigned").hidden = !entries.length;
+    renderRows(get("investments-unassigned-list"), entries, "Asignar");
   }
 
   get("add-investment").onclick = () => open();
@@ -66,9 +89,9 @@ export function connectInvestments({ get, element, toast, dateKey, read, write }
     const name = data.name.trim();
     const amount = Math.round(Number(data.amount) * 100);
     if (!name || !Number.isSafeInteger(amount) || amount < 1 || amount > 99999999999 ||
-        !Object.hasOwn(currencies, data.currency) || (data.institution && !institutions.includes(data.institution)) ||
+        !accounts().some((account) => account.id === data.accountId) || !Object.hasOwn(currencies, data.currency) || (data.institution && !institutions.includes(data.institution)) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
-      get("investment-error").textContent = "Revisá el nombre, el importe, la moneda y la fecha.";
+      get("investment-error").textContent = "Revisá la cuenta, el nombre, el importe, la moneda y la fecha.";
       return;
     }
     const entries = read();
@@ -90,5 +113,5 @@ export function connectInvestments({ get, element, toast, dateKey, read, write }
       toast("Inversión eliminada");
     }
   };
-  return { render };
+  return { render, renderUnassigned };
 }

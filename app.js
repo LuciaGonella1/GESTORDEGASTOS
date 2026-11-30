@@ -177,9 +177,10 @@ function rememberAccount(id) {
 }
 
 function renderAccounts() {
-  accountView = settings.accounts.some((account) => account.id === preferredAccount) ? preferredAccount : "";
+  accountView = settings.accounts.some((account) => account.id === preferredAccount)
+    ? preferredAccount : settings.accounts[0]?.id ?? primaryAccount.id;
   const selector = get("account-view");
-  selector.replaceChildren(new Option("Todas las cuentas", ""), ...settings.accounts.map((account) =>
+  selector.replaceChildren(...settings.accounts.map((account) =>
     new Option(account.name, account.id)));
   selector.value = accountView;
   get("edit-account").hidden = !accountView;
@@ -342,7 +343,7 @@ function renderRows(entries, today) {
     const description = element("td", undefined, "movement-name");
     const isTransfer = entry.type === "transfer";
     const subtitle = isTransfer ? accountName(entry) + " → " + accountName({ accountId: entry.toAccountId })
-      : [settings.accounts.length > 1 && !accountView ? accountName(entry) : "", entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+      : [entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
     const status = element("td", undefined, "movement-status");
@@ -577,7 +578,7 @@ get("notifications").onclick = async () => {
 
 get("account-view").onchange = ({ target }) => {
   rememberAccount(target.value);
-  activeView = "ledger";
+  if (activeView !== "investments") activeView = "ledger";
   render();
 };
 get("add-account").onclick = () => makeAccountEditor();
@@ -748,6 +749,8 @@ purchaseForm.onsubmit = async (event) => {
 
 const investments = connectInvestments({
   get, element, toast, dateKey,
+  accounts: () => settings.accounts,
+  selectedAccount: () => accountView,
   read: () => settings.investments,
   write: (entries) => saveSettings({ ...settings, investments: entries }),
 });
@@ -763,6 +766,7 @@ function renderNavigation() {
     else get(button).removeAttribute("aria-current");
   }
   if (activeView === "investments") investments.render();
+  if (activeView === "settings") investments.renderUnassigned();
   if (activeView === "household") {
     sharing.render();
     household.render(accountView);
@@ -824,11 +828,7 @@ function openingFor(id) {
 let chartMonth;
 
 function renderDaily(entries) {
-  const consolidated = !accountView && settings.accounts.length > 1;
-  const opening = consolidated ? settings.accounts.reduce((sum, account) => sum + openingFor(account.id), 0)
-    : openingFor(accountView || primaryAccount.id);
-  get("opening").readOnly = consolidated;
-  get("opening-hint").hidden = !consolidated;
+  const opening = openingFor(accountView);
   const balances = dailyBalances(entries, month, opening);
   const today = dateKey();
   const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
@@ -892,7 +892,6 @@ function renderSettings() {
 
 get("opening").onchange = ({ target }) => {
   if (!target.reportValidity()) return;
-  if (target.readOnly) return;
   const value = Math.round(Number(target.value) * 100);
   const id = accountView || primaryAccount.id;
   if (id === primaryAccount.id) {

@@ -360,3 +360,6 @@ dialog {
 .device-pairing { border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: 12px; }
 #device-code-panel { max-width: 400px; margin-top: 12px; }
 #device-code { display: block; width: 100%; margin-top: 5px; }
+
+.investment-account { font-weight: 700; margin: 0 0 8px; }
+#investments-unassigned-list { margin: 7px 0; padding: 0; list-style: none; }

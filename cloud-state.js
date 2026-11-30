@@ -68,6 +68,8 @@ export function combineDeviceState(empty, local, remote) {
     settings: {
       ...local.settings,
       accounts: local.settings.accounts.filter((account) => !mapped.has(account.id)),
+      investments: (local.settings.investments ?? []).map((entry) =>
+        entry.accountId ? { ...entry, accountId: id(entry.accountId) } : entry),
       accountOpenings: remap(local.settings.accountOpenings),
       householdItems: remap(local.settings.householdItems),
       householdBudgets: remap(local.settings.householdBudgets),

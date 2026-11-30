@@ -34,7 +34,8 @@ test("combining device copies maps duplicate account names and retains each devi
   const empty = { records: [], settings: { accounts: [{ id: "principal", name: "Principal" }] } };
   const local = { records: [{ id: "local", accountId: "phone", toAccountId: "principal" }],
     settings: { accounts: [...empty.settings.accounts, { id: "phone", name: "luchita" }],
-      accountOpenings: { phone: { "2027-02": 500 } } } };
+      accountOpenings: { phone: { "2027-02": 500 } },
+      investments: [{ id: "fund", accountId: "phone" }] } };
   const remote = { records: [{ id: "remote", accountId: "cloud" }],
     settings: { accounts: [...empty.settings.accounts, { id: "cloud", name: "Luchita" }],
       accountOpenings: { cloud: { "2027-01": 225 } } } };
@@ -42,5 +43,6 @@ test("combining device copies maps duplicate account names and retains each devi
   assert.deepEqual(merged.settings.accounts, remote.settings.accounts);
   assert.equal(merged.records.length, 2);
   assert.ok(merged.records.every((row) => row.accountId === "cloud"));
+  assert.deepEqual(merged.settings.investments, [{ id: "fund", accountId: "cloud" }]);
   assert.deepEqual(merged.settings.accountOpenings, { cloud: { "2027-01": 225, "2027-02": 500 } });
 });
