@@ -24,11 +24,17 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
 
   field("institution").append(...institutions.map((name) => new Option(name, name)));
 
+  function syncKind() {
+    const invested = field("kind").value === "invested";
+    get("investment-institution").hidden = !invested;
+    field("institution").disabled = !invested;
+  }
+
   function open(entry = null) {
     editingId = entry?.id ?? null;
     form.reset();
     get("investment-error").textContent = "";
-    get("investment-editor-title").textContent = entry ? "Editar inversión" : "Agregar inversión";
+    get("investment-editor-title").textContent = entry ? "Editar ahorro" : "Agregar ahorro";
     get("investment-delete").hidden = !entry;
     field("date").value = entry?.date ?? dateKey();
     const choices = accounts();
@@ -40,8 +46,10 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
       field("name").value = entry.name;
       field("amount").value = entry.amount / 100;
       field("currency").value = entry.currency;
-      field("institution").value = entry.institution;
+      field("kind").value = entry.kind ?? "invested";
+      field("institution").value = entry.institution ?? "";
     }
+    syncKind();
     dialog.showModal();
   }
 
@@ -49,8 +57,10 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
     const rows = [...entries].sort((a, b) => b.date.localeCompare(a.date)).map((entry) => {
       const row = element("li", undefined, "investment-row");
       const description = element("div", undefined, "investment-description");
+      const location = entry.kind === "cash" ? "Ahorrado en casa" :
+        "Invertido · " + (entry.institution || "Fuera de un banco o billetera");
       description.append(element("strong", entry.name), element("small",
-        (entry.institution || "Fuera de un banco o billetera") + " · " + dateFormat.format(new Date(entry.date))));
+        location + " · " + dateFormat.format(new Date(entry.date))));
       const edit = element("button", buttonLabel);
       edit.type = "button";
       edit.setAttribute("aria-label", buttonLabel + " " + entry.name);
@@ -70,7 +80,7 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
     get("investments-account").textContent = accounts().find((account) => account.id === id)?.name ?? "";
     const list = get("investments-list");
     renderRows(list, entries, "Editar");
-    if (!entries.length) list.append(element("li", "Esta cuenta todavía no tiene inversiones.", "empty"));
+    if (!entries.length) list.append(element("li", "Esta cuenta todavía no tiene ahorros registrados.", "empty"));
   }
 
   function renderUnassigned() {
@@ -81,36 +91,39 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
   }
 
   get("add-investment").onclick = () => open();
+  field("kind").onchange = syncKind;
   get("investment-close").onclick = () => dialog.close();
 
   form.onsubmit = (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(form));
     const name = data.name.trim();
+    const institution = data.kind === "invested" ? data.institution ?? "" : "";
     const amount = Math.round(Number(data.amount) * 100);
     if (!name || !Number.isSafeInteger(amount) || amount < 1 || amount > 99999999999 ||
-        !accounts().some((account) => account.id === data.accountId) || !Object.hasOwn(currencies, data.currency) || (data.institution && !institutions.includes(data.institution)) ||
+        !accounts().some((account) => account.id === data.accountId) || !Object.hasOwn(currencies, data.currency) ||
+        !["cash", "invested"].includes(data.kind) || (institution && !institutions.includes(institution)) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
       get("investment-error").textContent = "Revisá la cuenta, el nombre, el importe, la moneda y la fecha.";
       return;
     }
     const entries = read();
     if (editingId && !entries.some((entry) => entry.id === editingId)) {
-      get("investment-error").textContent = "La inversión cambió. Cerrá el formulario y volvé a abrirla.";
+      get("investment-error").textContent = "El ahorro cambió. Cerrá el formulario y volvé a abrirlo.";
       return;
     }
-    const investment = { ...data, id: editingId ?? crypto.randomUUID(), name, amount };
+    const investment = { ...data, id: editingId ?? crypto.randomUUID(), name, amount, institution };
     const next = editingId ? entries.map((entry) => entry.id === editingId ? investment : entry) : [...entries, investment];
     if (write(next)) {
       dialog.close();
-      toast("Inversión guardada");
+      toast("Ahorro guardado");
     }
   };
 
   get("investment-delete").onclick = () => {
-    if (editingId && confirm("¿Eliminar esta inversión?") && write(read().filter((entry) => entry.id !== editingId))) {
+    if (editingId && confirm("¿Eliminar este ahorro?") && write(read().filter((entry) => entry.id !== editingId))) {
       dialog.close();
-      toast("Inversión eliminada");
+      toast("Ahorro eliminado");
     }
   };
   return { render, renderUnassigned };

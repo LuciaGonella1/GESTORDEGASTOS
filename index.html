@@ -25,7 +25,7 @@
     <nav class="sidebar-nav" aria-label="Vistas">
       <button id="open-ledger" type="button" aria-controls="ledger-view" aria-current="page">Gestor</button>
       <button id="open-household" type="button" aria-controls="household-view" hidden>Cosas del hogar</button>
-      <button id="open-investments" type="button" aria-controls="investments-view">Inversiones</button>
+      <button id="open-investments" type="button" aria-controls="investments-view">Ahorro</button>
       <button id="sidebar-connect" type="button" aria-controls="ajustes">Conectar dispositivos</button>
       <button id="open-settings" type="button" aria-controls="ajustes">Ajustes</button>
     </nav>
@@ -100,15 +100,15 @@
     </section>
     <section id="investments-view" aria-labelledby="investments-title" hidden>
       <header class="investments-heading">
-        <h1 id="investments-title" tabindex="-1">Inversiones</h1>
-        <button id="add-investment" class="primary" type="button">＋ Agregar inversión</button>
+        <h1 id="investments-title" tabindex="-1">Ahorro</h1>
+        <button id="add-investment" class="primary" type="button">＋ Agregar ahorro</button>
       </header>
-      <div class="metrics investment-totals" aria-label="Totales de inversiones">
-        <article><span>Invertido en pesos</span><strong id="investments-ars"></strong></article>
-        <article><span>Invertido en dólares</span><strong id="investments-usd"></strong></article>
+      <div class="metrics investment-totals" aria-label="Totales de ahorro">
+        <article><span>Total en pesos</span><strong id="investments-ars"></strong></article>
+        <article><span>Total en dólares</span><strong id="investments-usd"></strong></article>
       </div>
       <p id="investments-account" class="investment-account"></p>
-      <ul id="investments-list" class="panel" aria-label="Inversiones registradas"></ul>
+      <ul id="investments-list" class="panel" aria-label="Ahorros registrados"></ul>
     </section>
     <section class="panel" id="ajustes" aria-labelledby="settings-title" hidden>
     <h1 id="settings-title" tabindex="-1">Ajustes</h1>
@@ -166,9 +166,9 @@
       </div>
     </section>
     <section id="investments-unassigned" class="cloud-settings" hidden>
-      <h2>Inversiones por asignar</h2>
-      <p>Elegí la cuenta de cada inversión registrada antes de esta actualización.</p>
-      <ul id="investments-unassigned-list" aria-label="Inversiones por asignar"></ul>
+      <h2>Ahorros por asignar</h2>
+      <p>Elegí la cuenta de cada importe registrado antes de esta actualización.</p>
+      <ul id="investments-unassigned-list" aria-label="Ahorros por asignar"></ul>
     </section>
     <div class="reset-section"><button id="open-reset" class="danger" type="button">Reiniciar mis datos</button></div>
     </section>
@@ -233,19 +233,23 @@
 </dialog>
 <dialog id="investment-editor" aria-labelledby="investment-editor-title">
   <form id="investment-form">
-    <div class="dialog-head"><h2 id="investment-editor-title">Agregar inversión</h2><button id="investment-close" type="button" aria-label="Cerrar">×</button></div>
-    <label>Nombre<input name="name" maxlength="100" placeholder="Ej. Plazo fijo" required autofocus></label>
+    <div class="dialog-head"><h2 id="investment-editor-title">Agregar ahorro</h2><button id="investment-close" type="button" aria-label="Cerrar">×</button></div>
+    <label>Nombre<input name="name" maxlength="100" placeholder="Ej. Fondo de emergencia" required autofocus></label>
     <div class="fields">
       <label>Importe<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
       <label>Moneda<select name="currency"><option value="ARS">Pesos (ARS)</option><option value="USD">Dólares (USD)</option></select></label>
     </div>
     <label>Cuenta<select name="accountId" required></select></label>
-    <label>Banco o billetera<select name="institution"><option value="">Fuera de un banco o billetera</option></select></label>
+    <label>Tipo<select name="kind">
+      <option value="cash">Ahorrado en casa</option>
+      <option value="invested">Invertido</option>
+    </select></label>
+    <label id="investment-institution" hidden>Banco o billetera<select name="institution" disabled><option value="">Fuera de un banco o billetera</option></select></label>
     <label>Fecha<input name="date" type="date" min="1900-01-01" max="9900-12-31" required></label>
     <p id="investment-error" role="alert"></p>
     <div class="form-actions">
-      <button id="investment-delete" class="danger" type="button" hidden>Eliminar inversión</button>
-      <button class="primary" type="submit">Guardar inversión</button>
+      <button id="investment-delete" class="danger" type="button" hidden>Eliminar ahorro</button>
+      <button class="primary" type="submit">Guardar ahorro</button>
     </div>
   </form>
 </dialog>
@@ -295,7 +299,7 @@
 <dialog id="reset-editor" aria-labelledby="reset-title">
   <form id="reset-form">
     <div class="dialog-head"><h2 id="reset-title">Reiniciar Balance</h2><button id="reset-close" type="button" aria-label="Cerrar">×</button></div>
-    <p>Se borrarán tus movimientos, cuentas, tarjetas, saldos, inversiones y listas locales del hogar de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Si compartís una lista, podés gestionar ese acceso desde Cosas del hogar. Esta acción es definitiva.</p>
+    <p>Se borrarán tus movimientos, cuentas, tarjetas, saldos, ahorros y listas locales del hogar de este navegador. Si estás sincronizando con Supabase, el reinicio también se enviará a tu cuenta. Si compartís una lista, podés gestionar ese acceso desde Cosas del hogar. Esta acción es definitiva.</p>
     <label>Escribí BORRAR para confirmar<input name="confirmation" pattern="BORRAR" required autocomplete="off"></label>
     <div class="form-actions"><button class="danger" type="submit">Borrar mis datos y empezar de cero</button></div>
   </form>
