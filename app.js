@@ -1,5 +1,5 @@
-import { connectBankBalances } from "./bank-balances.js";
-import { connectInvestments, institutions, investmentsForAccount } from "./investments.js";
+import { bankBalances } from "./bank-balances.js";
+import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
@@ -50,7 +50,7 @@ const settingsKey = "balance.settings.v2";
 const accountPreferenceKey = "balance.last-account.v1";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, bankOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
 };
 let accountView = "";
 let preferredAccount = "";
@@ -411,10 +411,14 @@ function render() {
   renderAlerts(entries, today);
   renderRows(entries, today);
   renderDaily(entries);
-  if (activeView === "ledger") banks.render({
-    entries, openings: settings.bankOpenings[accountView] ?? {}, investments: investmentsForAccount(settings.investments, accountView),
-    account: accountView, today,
-  });
+  if (activeView === "ledger") {
+    const balances = bankBalances({ institutions, entries, account: accountView, today });
+    get("bank-list").replaceChildren(...balances.map(({ name, amount }) => {
+      const row = element("li", undefined, "bank-row");
+      row.append(element("span", name), element("strong", money(amount)));
+      return row;
+    }));
+  }
   renderSettings();
 }
 
@@ -1110,15 +1114,6 @@ get("reset-form").onsubmit = (event) => {
   get("reset-editor").close();
   toast("Balance volvió a cero.");
 };
-
-const banks = connectBankBalances({
-  get, element, toast, dateKey, institutions,
-  readOpening: (account, name) => settings.bankOpenings[account]?.[name],
-  writeOpening: (account, name, opening) => settings.accounts.some((item) => item.id === account) && saveSettings({
-    ...settings,
-    bankOpenings: { ...settings.bankOpenings, [account]: { ...settings.bankOpenings[account], [name]: opening } },
-  }),
-});
 
 const guestThemeKey = "balance.theme.guest.v1";
 const allowedThemes = ["green", "blue", "pink"];

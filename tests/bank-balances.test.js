@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bankBalances } from "../bank-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
-test("bank balances account for opening dates, confirmed movements and partial payments", () => {
+test("bank balances use recorded movements and partial payments through today", () => {
   const account = "principal";
   const income = { accountId: account, type: "income", count: 1, institution: "Galicia", method: "Transferencia" };
   const records = [
@@ -20,12 +20,8 @@ test("bank balances account for opening dates, confirmed movements and partial p
   ];
   const [bank] = bankBalances({
     institutions: ["Galicia"], entries: occurrences(records, account), account, today: "2027-04-06",
-    openings: { Galicia: { ARS: 10000, USD: 700, date: "2027-04-03" } },
-    investments: [{ currency: "USD", amount: 300, institution: "Galicia", date: "2027-03-21" }],
   });
-  assert.equal(bank.ARS, 11250);
-  assert.equal(bank.USD, 700);
-  assert.deepEqual(bank.invested, { ARS: 0, USD: 300 });
+  assert.equal(bank.amount, 1750);
 });
 
 test("a transfer moves cash between banks and affects only the selected account's side", () => {
@@ -37,7 +33,7 @@ test("a transfer moves cash between banks and affects only the selected account'
   ];
   function view(account) {
     return bankBalances({ institutions: ["Galicia", "Santander"], entries: occurrences(records, account),
-      openings: {}, investments: [], account, today: "2027-04-04" }).map((bank) => bank.ARS);
+      account, today: "2027-04-04" }).map((bank) => bank.amount);
   }
   assert.deepEqual(view("a"), [-1000, 750]);
   assert.deepEqual(view("b"), [250, 0]);
