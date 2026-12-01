@@ -449,7 +449,7 @@ function syncForm() {
   field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : income ? "Fecha de cobro" : "Vencimiento";
   get("settled-text").textContent = income ? "Ya lo cobré" : "Ya lo pagué";
   const count = supportsInstallments ? Number(field("count").value) : 1;
-  const repeat = supportsInstallments ? 1 : Number(field("repeat").value);
+  const repeat = supportsInstallments ? 1 : Number(field("repeat").value) + 1;
   const hasPaymentHistory = Object.keys(editing?.installmentPayments ?? {}).length > 0;
   get("settled-label").hidden = count > 1 || repeat > 1 || hasPaymentHistory;
   field("settled").disabled = hasPaymentHistory;
@@ -496,7 +496,7 @@ function openEditor(record, type = "expense") {
     for (const name of ["title", "type", "category", "method", "note", "date", "count"]) field(name).value = editing[name];
     field("amount").value = editing.amount / 100;
     field("institution").value = editing.institution ?? "";
-    field("repeat").value = editing.repeat ?? 1;
+    field("repeat").value = (editing.repeat ?? 1) - 1;
     field("settled").checked = editing.paid.includes(0);
   }
   syncForm();
@@ -512,7 +512,7 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   const count = Number(data.count ?? 1);
-  const repeat = Number(data.repeat ?? 1);
+  const repeat = Number(data.repeat ?? 0) + 1;
   const card = data.cardId ? selectedCard() : null;
   const amount = Math.round(Number(data.amount) * 100);
   const title = data.title.trim();

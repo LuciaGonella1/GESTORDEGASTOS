@@ -368,3 +368,5 @@ dialog {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 12px;
 }
+
+#repeat-hint { color: var(--muted); font-weight: 400; }
