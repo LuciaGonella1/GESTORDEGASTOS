@@ -1,4 +1,5 @@
-import { connectInvestments, institutions } from "./investments.js";
+import { connectBankBalances } from "./bank-balances.js";
+import { connectInvestments, institutions, investmentsForAccount } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
@@ -49,7 +50,7 @@ const settingsKey = "balance.settings.v2";
 const accountPreferenceKey = "balance.last-account.v1";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
+  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, bankOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
 };
 let accountView = "";
 let preferredAccount = "";
@@ -244,9 +245,14 @@ function paymentButton(entry) {
   const label = entry.settled ? "Reabrir" : entry.type === "income" ? "Marcar cobrado" : "Marcar pagado";
   const button = element("button", label);
   button.onclick = () => {
-    const next = records.map((record) => record.id === entry.id
-      ? { ...record, paid: entry.settled ? record.paid.filter((index) => index !== entry.index) : [...record.paid, entry.index] }
-      : record);
+    const next = records.map((record) => {
+      if (record.id !== entry.id) return record;
+      const paid = entry.settled ? record.paid.filter((index) => index !== entry.index) : [...record.paid, entry.index];
+      const paidDates = { ...record.paidDates };
+      if (entry.settled) delete paidDates[entry.index];
+      else paidDates[entry.index] = dateKey();
+      return { ...record, paid, paidDates };
+    });
     if (save(next)) toast("Estado actualizado");
   };
   return button;
@@ -342,7 +348,10 @@ function renderRows(entries, today) {
     const row = element("tr");
     const description = element("td", undefined, "movement-name");
     const isTransfer = entry.type === "transfer";
-    const subtitle = isTransfer ? accountName(entry) + " → " + accountName({ accountId: entry.toAccountId })
+    const subtitle = isTransfer ? [
+      [accountName(entry), entry.fromInstitution].filter(Boolean).join(" · "),
+      [accountName({ accountId: entry.toAccountId }), entry.toInstitution].filter(Boolean).join(" · "),
+    ].join(" → ")
       : [entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
     description.append(element("strong", entry.title), element("small", subtitle));
     if (entry.note) description.append(element("small", entry.note));
@@ -402,6 +411,10 @@ function render() {
   renderAlerts(entries, today);
   renderRows(entries, today);
   renderDaily(entries);
+  if (activeView === "ledger") banks.render({
+    entries, openings: settings.bankOpenings[accountView] ?? {}, investments: investmentsForAccount(settings.investments, accountView),
+    account: accountView, today,
+  });
   renderSettings();
 }
 
@@ -421,13 +434,15 @@ function syncForm() {
   const income = field("type").value === "income";
   const incomeFields = get("income-method-fields");
   const methodLabel = get("movement-method");
+  const institutionLabel = get("income-institution");
   const expenseSlot = get("expense-method-slot");
   incomeFields.hidden = !income;
-  if (income && methodLabel.parentElement !== incomeFields) incomeFields.prepend(methodLabel);
-  if (!income && methodLabel.previousElementSibling !== expenseSlot) expenseSlot.after(methodLabel);
+  if (income && methodLabel.parentElement !== incomeFields) incomeFields.prepend(methodLabel, institutionLabel);
+  if (!income && methodLabel.previousElementSibling !== expenseSlot) expenseSlot.after(methodLabel, institutionLabel);
   methodLabel.firstChild.textContent = income ? "Medio de cobro" : "Medio de pago";
-  const showInstitution = income && field("method").value === "Transferencia";
-  get("income-institution").hidden = !showInstitution;
+  const showInstitution = income ? field("method").value === "Transferencia" : field("method").value !== "Efectivo";
+  institutionLabel.firstChild.textContent = income ? "Banco o billetera de destino" : "Banco o billetera de pago";
+  institutionLabel.hidden = !showInstitution;
   field("institution").disabled = !showInstitution;
   if (!editing) get("form-title").textContent = income ? "Agregar ingreso" : "Agregar gasto";
   field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : income ? "Fecha de cobro" : "Vencimiento";
@@ -517,7 +532,11 @@ form.addEventListener("submit", (event) => {
   const record = { ...data, id: editing?.id ?? crypto.randomUUID(), title, count, repeat: repeat > 1 ? repeat : undefined, card, amount, paid, installmentPayments };
   delete record.cardId;
   delete record.settled;
-  if (record.type !== "income" || record.method !== "Transferencia" || !institutions.includes(record.institution)) {
+  const paidDates = Object.fromEntries(Object.entries(editing?.paidDates ?? {}).filter(([index]) => paid.includes(Number(index))));
+  if (length === 1 && paid.length && !editing?.paid.includes(0)) paidDates[0] = record.date;
+  if (Object.keys(paidDates).length) record.paidDates = paidDates;
+  if ((record.type === "income" ? record.method !== "Transferencia" : record.method === "Efectivo") ||
+      !institutions.includes(record.institution)) {
     delete record.institution;
   }
   if (record.type === "expense" && editing?.householdItemId) {
@@ -794,6 +813,7 @@ for (const [view, { button, title }] of Object.entries(views)) {
     activeView = view;
     setSidebar(false);
     renderNavigation();
+    if (view === "ledger") render();
     if (view === "household") void sharing.refresh();
     get(title).focus();
   };
@@ -928,15 +948,14 @@ const transferForm = get("transfer-form");
 const transferField = (name) => transferForm.elements.namedItem(name);
 let editingTransfer = null;
 
+for (const key of ["fromInstitution", "toInstitution"]) {
+  transferField(key).append(...institutions.map((name) => new Option(name, name)));
+}
+
 function openTransfer(record = null) {
-  if (settings.accounts.length < 2) {
-    toast("Creá una segunda cuenta para poder transferir.");
-    makeAccountEditor();
-    return;
-  }
   editingTransfer = record;
   transferForm.reset();
-  get("transfer-title").textContent = record ? "Editar transferencia" : "Transferir entre cuentas";
+  get("transfer-title").textContent = record ? "Editar transferencia" : "Registrar transferencia";
   get("transfer-error").textContent = "";
   get("delete-transfer").hidden = !record;
   for (const field of ["accountId", "toAccountId"]) {
@@ -944,7 +963,9 @@ function openTransfer(record = null) {
   }
   transferField("accountId").value = record?.accountId ?? (accountView || primaryAccount.id);
   transferField("toAccountId").value = record?.toAccountId ??
-    settings.accounts.find((account) => account.id !== transferField("accountId").value).id;
+    (settings.accounts.find((account) => account.id !== transferField("accountId").value)?.id ?? transferField("accountId").value);
+  transferField("fromInstitution").value = record?.fromInstitution ?? "";
+  transferField("toInstitution").value = record?.toInstitution ?? "";
   transferField("amount").value = record ? record.amount / 100 : "";
   transferField("date").value = record?.date ?? (month === dateKey().slice(0, 7) ? dateKey() : month + "-01");
   transferField("note").value = record?.note ?? "";
@@ -958,8 +979,14 @@ transferForm.onsubmit = (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(transferForm));
   const validAccount = (id) => settings.accounts.some((account) => account.id === id);
-  if (data.accountId === data.toAccountId || !validAccount(data.accountId) || !validAccount(data.toAccountId)) {
-    get("transfer-error").textContent = "Elegí dos cuentas distintas.";
+  if (!validAccount(data.accountId) || !validAccount(data.toAccountId) ||
+      [data.fromInstitution, data.toInstitution].some((name) => name && !institutions.includes(name))) {
+    get("transfer-error").textContent = "Revisá las cuentas y las entidades de la transferencia.";
+    return;
+  }
+  if (data.accountId === data.toAccountId &&
+      (!data.fromInstitution || !data.toInstitution || data.fromInstitution === data.toInstitution)) {
+    get("transfer-error").textContent = "Para transferir dentro de una cuenta, elegí dos entidades distintas.";
     return;
   }
   const amount = Math.round(Number(data.amount) * 100);
@@ -982,7 +1009,7 @@ transferForm.onsubmit = (event) => {
   }
 };
 get("delete-transfer").onclick = () => {
-  if (confirm("¿Eliminar la transferencia de ambas cuentas?") &&
+  if (confirm("¿Eliminar esta transferencia?") &&
       save(records.filter((record) => record.id !== editingTransfer.id))) {
     get("transfer-editor").close();
     toast("Transferencia eliminada");
@@ -1083,6 +1110,15 @@ get("reset-form").onsubmit = (event) => {
   get("reset-editor").close();
   toast("Balance volvió a cero.");
 };
+
+const banks = connectBankBalances({
+  get, element, toast, dateKey, institutions,
+  readOpening: (account, name) => settings.bankOpenings[account]?.[name],
+  writeOpening: (account, name, opening) => settings.accounts.some((item) => item.id === account) && saveSettings({
+    ...settings,
+    bankOpenings: { ...settings.bankOpenings, [account]: { ...settings.bankOpenings[account], [name]: opening } },
+  }),
+});
 
 const guestThemeKey = "balance.theme.guest.v1";
 const allowedThemes = ["green", "blue", "pink"];

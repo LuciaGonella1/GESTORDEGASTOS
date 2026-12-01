@@ -31,7 +31,7 @@ export function occurrences(records, account = "") {
       const from = accountId(record);
       const to = record.toAccountId;
       if (account && account !== from && account !== to) return [];
-      const transferDelta = account === from ? -record.amount : account === to ? record.amount : 0;
+      const transferDelta = from === to ? 0 : account === from ? -record.amount : account === to ? record.amount : 0;
       return [{ ...record, transferDelta, settled: true }];
     }
     if (account && accountId(record) !== account) return [];

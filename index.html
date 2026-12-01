@@ -69,6 +69,11 @@
       </section>
     </div>
   </details>
+  <section class="panel extra" id="bank-balances" aria-labelledby="bank-title">
+    <h2 id="bank-title">Saldo por banco y billetera</h2>
+    <p>Disponible registrado al día de hoy. Incluye los cobros y pagos asignados a cada entidad.</p>
+    <ul id="bank-list"></ul>
+  </section>
     </section>
     <section id="household-view" aria-labelledby="household-title" hidden>
       <header class="household-heading">
@@ -267,12 +272,27 @@
     <div class="form-actions"><button id="payment-save" class="primary" type="submit">Guardar pago</button></div>
   </form>
 </dialog>
+<dialog id="bank-opening-editor" aria-labelledby="bank-opening-title">
+  <form id="bank-opening-form">
+    <div class="dialog-head"><h2 id="bank-opening-title">Saldo inicial</h2><button id="bank-opening-close" type="button" aria-label="Cerrar">×</button></div>
+    <div class="fields">
+      <label>Pesos (ARS)<input name="ARS" type="number" min="-999999999.99" max="999999999.99" step="0.01" required></label>
+      <label>Dólares (USD)<input name="USD" type="number" min="-999999999.99" max="999999999.99" step="0.01" required></label>
+    </div>
+    <label>Al comenzar el día<input name="date" type="date" min="1900-01-01" required></label>
+    <p>Ingresá el saldo anterior al primer movimiento de esa fecha. Balance suma los movimientos desde ese día.</p>
+    <p id="bank-opening-error" role="alert"></p>
+    <div class="form-actions"><button class="primary" type="submit">Guardar saldo inicial</button></div>
+  </form>
+</dialog>
 <dialog id="transfer-editor" aria-labelledby="transfer-title">
   <form id="transfer-form">
     <div class="dialog-head"><h2 id="transfer-title">Transferir entre cuentas</h2><button id="transfer-close" type="button" aria-label="Cerrar">×</button></div>
     <div class="fields">
       <label>Desde<select name="accountId" required></select></label>
       <label>Hacia<select name="toAccountId" required></select></label>
+      <label>Banco o billetera de origen<select name="fromInstitution"><option value="">Sin asignar</option></select></label>
+      <label>Banco o billetera de destino<select name="toInstitution"><option value="">Sin asignar</option></select></label>
       <label>Monto (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
       <label>Fecha<input name="date" type="date" required></label>
     </div>
