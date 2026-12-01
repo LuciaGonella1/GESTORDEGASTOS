@@ -1,4 +1,4 @@
-import { bankBalances } from "./bank-balances.js";
+import { moneyBalances } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
@@ -412,12 +412,9 @@ function render() {
   renderRows(entries, today);
   renderDaily(entries);
   if (activeView === "ledger") {
-    const balances = bankBalances({ institutions, entries, account: accountView, today });
-    get("bank-list").replaceChildren(...balances.map(({ name, amount }) => {
-      const row = element("li", undefined, "bank-row");
-      row.append(element("span", name), element("strong", money(amount)));
-      return row;
-    }));
+    const balances = moneyBalances({ institutions, entries, account: accountView, today });
+    get("available-bank").textContent = money(balances.bank);
+    get("available-cash").textContent = money(balances.cash);
   }
   renderSettings();
 }
@@ -952,8 +949,9 @@ const transferForm = get("transfer-form");
 const transferField = (name) => transferForm.elements.namedItem(name);
 let editingTransfer = null;
 
+const transferLocations = ["Efectivo", ...institutions];
 for (const key of ["fromInstitution", "toInstitution"]) {
-  transferField(key).append(...institutions.map((name) => new Option(name, name)));
+  transferField(key).append(...transferLocations.map((name) => new Option(name, name)));
 }
 
 function openTransfer(record = null) {
@@ -984,13 +982,13 @@ transferForm.onsubmit = (event) => {
   const data = Object.fromEntries(new FormData(transferForm));
   const validAccount = (id) => settings.accounts.some((account) => account.id === id);
   if (!validAccount(data.accountId) || !validAccount(data.toAccountId) ||
-      [data.fromInstitution, data.toInstitution].some((name) => name && !institutions.includes(name))) {
-    get("transfer-error").textContent = "Revisá las cuentas y las entidades de la transferencia.";
+      [data.fromInstitution, data.toInstitution].some((name) => name && !transferLocations.includes(name))) {
+    get("transfer-error").textContent = "Revisá las cuentas y el origen o destino del dinero.";
     return;
   }
   if (data.accountId === data.toAccountId &&
       (!data.fromInstitution || !data.toInstitution || data.fromInstitution === data.toInstitution)) {
-    get("transfer-error").textContent = "Para transferir dentro de una cuenta, elegí dos entidades distintas.";
+    get("transfer-error").textContent = "Para transferir dentro de una cuenta, elegí un origen y un destino distintos.";
     return;
   }
   const amount = Math.round(Number(data.amount) * 100);

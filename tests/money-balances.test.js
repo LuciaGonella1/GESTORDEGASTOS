@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bankBalances } from "../bank-balances.js";
+import { moneyBalances } from "../money-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
-test("bank balances use recorded movements and partial payments through today", () => {
+test("bank and cash balances use recorded movements and partial payments through today", () => {
   const account = "principal";
   const income = { accountId: account, type: "income", count: 1, institution: "Galicia", method: "Transferencia" };
   const records = [
@@ -18,24 +18,24 @@ test("bank balances use recorded movements and partial payments through today", 
         { amount: 300, date: "2027-04-04" }, { amount: 100, date: "2027-04-09" },
       ] } },
   ];
-  const [bank] = bankBalances({
+  const balances = moneyBalances({
     institutions: ["Galicia"], entries: occurrences(records, account), account, today: "2027-04-06",
   });
-  assert.equal(bank.amount, 1750);
+  assert.deepEqual(balances, { bank: 1750, cash: 600 });
 });
 
-test("a transfer moves cash between banks and affects only the selected account's side", () => {
+test("transfers move money between bank and cash for the selected account", () => {
   const records = [
     { type: "transfer", amount: 1000, date: "2027-04-02", accountId: "a", toAccountId: "a",
-      fromInstitution: "Galicia", toInstitution: "Santander" },
+      fromInstitution: "Galicia", toInstitution: "Efectivo" },
     { type: "transfer", amount: 250, date: "2027-04-03", accountId: "a", toAccountId: "b",
       fromInstitution: "Santander", toInstitution: "Galicia" },
   ];
   function view(account) {
-    return bankBalances({ institutions: ["Galicia", "Santander"], entries: occurrences(records, account),
-      account, today: "2027-04-04" }).map((bank) => bank.amount);
+    return moneyBalances({ institutions: ["Galicia", "Santander"], entries: occurrences(records, account),
+      account, today: "2027-04-04" });
   }
-  assert.deepEqual(view("a"), [-1000, 750]);
-  assert.deepEqual(view("b"), [250, 0]);
+  assert.deepEqual(view("a"), { bank: -1250, cash: 1000 });
+  assert.deepEqual(view("b"), { bank: 250, cash: 0 });
   assert.equal(totals(occurrences(records, "a"), "2027-04").transfer, -250);
 });

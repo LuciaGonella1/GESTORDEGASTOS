@@ -69,10 +69,13 @@
       </section>
     </div>
   </details>
-  <section class="panel extra" id="bank-balances" aria-labelledby="bank-title">
-    <h2 id="bank-title">Saldo por banco y billetera</h2>
-    <p>Saldo calculado con los cobros, pagos y transferencias registrados hasta hoy.</p>
-    <ul id="bank-list"></ul>
+  <section class="extra" aria-labelledby="available-title">
+    <h2 id="available-title">Dinero disponible</h2>
+    <p>Calculado con los cobros, pagos y transferencias registrados hasta hoy.</p>
+    <div class="metrics available-balances">
+      <article><span>En banco</span><strong id="available-bank"></strong></article>
+      <article><span>En efectivo</span><strong id="available-cash"></strong></article>
+    </div>
   </section>
     </section>
     <section id="household-view" aria-labelledby="household-title" hidden>
@@ -278,8 +281,8 @@
     <div class="fields">
       <label>Desde<select name="accountId" required></select></label>
       <label>Hacia<select name="toAccountId" required></select></label>
-      <label>Banco o billetera de origen<select name="fromInstitution"><option value="">Sin asignar</option></select></label>
-      <label>Banco o billetera de destino<select name="toInstitution"><option value="">Sin asignar</option></select></label>
+      <label>Origen del dinero<select name="fromInstitution"><option value="">Sin asignar</option></select></label>
+      <label>Destino del dinero<select name="toInstitution"><option value="">Sin asignar</option></select></label>
       <label>Monto (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
       <label>Fecha<input name="date" type="date" required></label>
     </div>
