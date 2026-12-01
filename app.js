@@ -1,3 +1,4 @@
+import { expenseSuggestions, connectExpenseSuggestions } from "./expense-suggestions.js";
 import { formatAmount, parseAmount } from "./amounts.js";
 import { moneyBalances } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
@@ -446,6 +447,7 @@ function syncForm() {
   institutionLabel.hidden = !showInstitution;
   field("institution").disabled = !showInstitution;
   if (!editing) get("form-title").textContent = income ? "Agregar ingreso" : "Agregar gasto";
+  field("title").placeholder = !editing && !income ? "Escribí o buscá un gasto" : "";
   field("date").parentElement.firstChild.textContent = card ? "Fecha de compra" : income ? "Fecha de cobro" : "Vencimiento";
   get("settled-text").textContent = income ? "Ya lo cobré" : "Ya lo pagué";
   const count = supportsInstallments ? Number(field("count").value) : 1;
@@ -473,6 +475,13 @@ function selectedCard() {
   if (id === "saved") return editing.card;
   return settings.cards.find((card) => card.id === id);
 }
+
+connectExpenseSuggestions({
+  input: field("title"),
+  list: get("expense-suggestions"),
+  read: (query) => !editing && field("type").value === "expense"
+    ? expenseSuggestions(records, field("accountId").value, query) : [],
+});
 
 function openEditor(record, type = "expense") {
   editing = record ?? null;

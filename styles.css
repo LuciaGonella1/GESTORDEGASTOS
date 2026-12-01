@@ -370,3 +370,22 @@ dialog {
 }
 
 #repeat-hint { color: var(--muted); font-weight: 400; }
+
+.expense-suggestions {
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 5px 0 0;
+  padding: 3px;
+  list-style: none;
+  border: 1px solid var(--input-line);
+  border-radius: 8px;
+  touch-action: pan-y;
+}
+.expense-suggestions li {
+  padding: 10px;
+  cursor: pointer;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.expense-suggestions li:hover,
+.expense-suggestions li[aria-selected="true"] { background: var(--selected); }
