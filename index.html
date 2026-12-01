@@ -62,7 +62,7 @@
       <div class="legend"><span>Ingresos</span><span>Gastos</span></div><figure id="chart"></figure>
       <section class="panel extra" id="saldo-diario">
         <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
-        <label class="filter">Saldo inicial (ARS) <input id="opening" type="number" step="0.01" min="-999999999.99" max="999999999.99" value="0"></label></div>
+        <label class="filter">Saldo inicial (ARS) <input type="text" inputmode="decimal" maxlength="20" id="opening" value="0" placeholder="20.000,50"></label></div>
         <div id="daily-chart" class="daily-chart" role="group" aria-label="Saldo previsto por día"></div>
         <p id="daily-scroll-hint" class="daily-scroll-hint">Deslizá el gráfico para ver más días.</p>
         <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
@@ -193,7 +193,7 @@
     </div>
     <datalist id="household-sections"></datalist>
     <label>Prioridad<select name="priority"><option value="normal">Normal</option><option value="soon">Comprar pronto</option><option value="later">Puede esperar</option></select></label>
-    <label><span id="household-price-label">Precio estimado (ARS)</span><input name="price" type="number" min="0" max="999999999.99" step="0.01" placeholder="Opcional"></label>
+    <label><span id="household-price-label">Precio estimado (ARS)</span><input type="text" inputmode="decimal" maxlength="20" name="price" placeholder="Opcional"></label>
     <p id="household-error" role="alert"></p>
     <div class="form-actions">
       <button id="household-delete" type="button" class="danger" hidden>Eliminar artículo</button>
@@ -204,8 +204,9 @@
 <dialog id="household-budget-editor" aria-labelledby="household-budget-title">
   <form id="household-budget-form">
     <div class="dialog-head"><h2 id="household-budget-title">Presupuesto</h2><button id="household-budget-close" type="button" aria-label="Cerrar">×</button></div>
-    <label>Presupuesto (ARS)<input name="budget" type="number" min="0" max="999999999.99" step="0.01" placeholder="Sin límite" autofocus></label>
+    <label>Presupuesto (ARS)<input type="text" inputmode="decimal" maxlength="20" name="budget" placeholder="Sin límite" autofocus></label>
     <p>Dejá el campo vacío para quitar el presupuesto de esta sección.</p>
+    <p id="household-budget-error" role="alert"></p>
     <div class="form-actions"><button class="primary" type="submit">Guardar presupuesto</button></div>
   </form>
 </dialog>
@@ -217,7 +218,7 @@
     <label id="household-link-field" hidden>Gasto<select name="expense"></select></label>
     <div class="fields" id="household-new-fields">
       <label>Cuenta<select name="account" required></select></label>
-      <label>Importe total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+      <label>Importe total (ARS)<input type="text" inputmode="decimal" maxlength="20" name="amount" required placeholder="20.000,50"></label>
       <label><span id="household-purchase-date">Fecha de compra</span><input name="date" type="date" min="1900-01-01" max="9900-12-31" required></label>
       <label>Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label>
       <label>Tarjeta<select name="card"></select></label>
@@ -226,7 +227,7 @@
     <div class="form-actions"><button class="primary" type="submit">Guardar compra</button></div>
   </form>
 </dialog>
-<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><div id="income-method-fields" class="fields" hidden>
+<dialog id="editor"><form id="form"><div class="dialog-head"><h2 id="form-title">Nuevo movimiento</h2><button type="button" id="close" aria-label="Cerrar">×</button></div><label>Concepto<input autofocus name="title" required maxlength="100"></label><div class="fields"><label>Monto total (ARS)<input type="text" inputmode="decimal" maxlength="20" name="amount" required placeholder="20.000,50"></label><label id="date-label">Fecha<input name="date" type="date" required></label></div><div id="income-method-fields" class="fields" hidden>
   <label id="income-institution" hidden>Banco o billetera de destino<select name="institution" disabled><option value="">Elegí una entidad</option></select></label>
 </div><label id="movement-account" hidden>Cuenta<select name="accountId"></select></label><label class="checkbox" id="settled-label"><input name="settled" type="checkbox"> <span id="settled-text"></span></label><details id="movement-options" class="movement-options"><summary>Más opciones</summary><div class="fields"><label>Tipo<select name="type"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label><span id="expense-method-slot"></span><label id="movement-method">Medio de pago<select name="method"><option value="Transferencia">Transferencia</option><option value="Efectivo">Efectivo</option><option value="Débito">Débito</option><option value="Tarjeta de crédito">Tarjeta de crédito</option><option value="">Sin especificar</option></select></label><label>Categoría<input name="category" maxlength="60" placeholder="Ej. Hogar"></label><label id="installments">Cuotas<input name="count" type="number" min="1" max="60" value="1" required></label></div><label>Detalle<textarea name="note" maxlength="1000" rows="3"></textarea></label><div class="fields">
   <label id="card-label" hidden>Tarjeta<select name="cardId"></select></label>
@@ -244,7 +245,7 @@
     <div class="dialog-head"><h2 id="investment-editor-title">Agregar ahorro</h2><button id="investment-close" type="button" aria-label="Cerrar">×</button></div>
     <label>Nombre<input name="name" maxlength="100" placeholder="Ej. Fondo de emergencia" required autofocus></label>
     <div class="fields">
-      <label>Importe<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+      <label>Importe<input type="text" inputmode="decimal" maxlength="20" name="amount" required placeholder="20.000,50"></label>
       <label>Moneda<select name="currency"><option value="ARS">Pesos (ARS)</option><option value="USD">Dólares (USD)</option></select></label>
     </div>
     <label>Cuenta<select name="accountId" required></select></label>
@@ -268,7 +269,7 @@
     <p id="payment-summary" aria-live="polite"></p>
     <ul id="payment-history"></ul>
     <div class="fields" id="payment-fields">
-      <label>Importe abonado (ARS)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>Importe abonado (ARS)<input type="text" inputmode="decimal" maxlength="20" name="amount" required placeholder="20.000,50"></label>
       <label>Fecha del pago<input name="date" type="date" min="1900-01-01" required></label>
     </div>
     <p id="payment-error" role="alert"></p>
@@ -283,7 +284,7 @@
       <label>Hacia<select name="toAccountId" required></select></label>
       <label>Origen del dinero<select name="fromInstitution"><option value="">Sin asignar</option></select></label>
       <label>Destino del dinero<select name="toInstitution"><option value="">Sin asignar</option></select></label>
-      <label>Monto (ARS)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+      <label>Monto (ARS)<input type="text" inputmode="decimal" maxlength="20" name="amount" required placeholder="20.000,50"></label>
       <label>Fecha<input name="date" type="date" required></label>
     </div>
     <label>Detalle (opcional)<textarea name="note" maxlength="1000" rows="2"></textarea></label>

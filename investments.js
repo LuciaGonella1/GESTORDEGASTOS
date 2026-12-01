@@ -1,3 +1,5 @@
+import { formatAmount, parseAmount } from "./amounts.js";
+
 export const institutions = ["Galicia", "Santander", "Mercado Pago", "Naranja X", "Nación"];
 const currencies = {
   ARS: new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", currencyDisplay: "code" }),
@@ -44,7 +46,7 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
     field("accountId").value = choices.some((account) => account.id === id) ? id : "";
     if (entry) {
       field("name").value = entry.name;
-      field("amount").value = entry.amount / 100;
+      field("amount").value = formatAmount(entry.amount);
       field("currency").value = entry.currency;
       field("kind").value = entry.kind ?? "invested";
       field("institution").value = entry.institution ?? "";
@@ -99,7 +101,7 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
     const data = Object.fromEntries(new FormData(form));
     const name = data.name.trim();
     const institution = data.kind === "invested" ? data.institution ?? "" : "";
-    const amount = Math.round(Number(data.amount) * 100);
+    const amount = parseAmount(data.amount);
     if (!name || !Number.isSafeInteger(amount) || amount < 1 || amount > 99999999999 ||
         !accounts().some((account) => account.id === data.accountId) || !Object.hasOwn(currencies, data.currency) ||
         !["cash", "invested"].includes(data.kind) || (institution && !institutions.includes(institution)) ||

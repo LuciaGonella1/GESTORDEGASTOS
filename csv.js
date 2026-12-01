@@ -1,3 +1,5 @@
+import { parseAmount } from "./amounts.js";
+
 const required = ["fecha", "tipo", "concepto", "monto"];
 
 function readRows(text, separator) {
@@ -32,10 +34,10 @@ function readDate(value) {
 }
 
 function readAmount(value) {
-  if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(value)) value = value.replaceAll(".", "");
-  if (!/^\d+(?:[.,]\d{1,2})?$/.test(value)) return null;
-  const cents = Math.round(Number(value.replace(",", ".")) * 100);
-  return cents > 0 && cents <= 99999999999 ? cents : null;
+  // CSV exports can use a decimal point when there are only one or two trailing digits.
+  const normalized = /^\d+\.\d{1,2}$/.test(value) ? value.replace(".", ",") : value;
+  const cents = parseAmount(normalized);
+  return cents > 0 ? cents : null;
 }
 
 export function parseMovements(text) {

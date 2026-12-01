@@ -22,3 +22,10 @@ test("accepts comma-separated exports and reports invalid rows", () => {
   assert.match(errors[0], /fecha, monto positivo, estado/);
   assert.throws(() => parseMovements('fecha,tipo,concepto,monto\n2027-01-05,gasto,"Sin cerrar,25'), /comillas/);
 });
+
+test("imports grouped integers and preserves decimal point exports", () => {
+  const { movements, errors } = parseMovements(
+    "fecha;tipo;concepto;monto\n2027-01-01;gasto;Agrupado;20.000\n2027-01-01;gasto;Decimal;4000.25");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(movements.map((entry) => entry.amount), [2_000_000, 400_025]);
+});

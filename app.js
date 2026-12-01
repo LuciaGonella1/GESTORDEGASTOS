@@ -1,3 +1,4 @@
+import { formatAmount, parseAmount } from "./amounts.js";
 import { moneyBalances } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
@@ -281,8 +282,7 @@ function renderPayment(entry) {
   const amount = paymentForm.elements.namedItem("amount");
   const date = paymentForm.elements.namedItem("date");
   const today = dateKey();
-  amount.max = (entry.remaining / 100).toFixed(2);
-  amount.value = entry.remaining ? amount.max : "";
+  amount.value = entry.remaining ? formatAmount(entry.remaining) : "";
   date.max = today;
   date.value = today;
   get("payment-title").textContent = entry.count > 1 ? "Pagos de la cuota" : "Pagos del gasto";
@@ -325,7 +325,7 @@ paymentForm.onsubmit = (event) => {
   const entry = currentPayment();
   if (!entry || entry.settled) return;
   const data = new FormData(paymentForm);
-  const amount = Math.round(Number(data.get("amount")) * 100);
+  const amount = parseAmount(data.get("amount"));
   const date = data.get("date");
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > entry.remaining ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "1900-01-01" || date > dateKey()) {
@@ -454,7 +454,7 @@ function syncForm() {
   get("settled-label").hidden = count > 1 || repeat > 1 || hasPaymentHistory;
   field("settled").disabled = hasPaymentHistory;
   const quote = [];
-  const cents = Math.round(Number(field("amount").value) * 100);
+  const cents = parseAmount(field("amount").value);
   if (card && field("date").value && Number(field("date").value.slice(0, 4)) >= 1900 &&
       Number(field("date").value.slice(0, 4)) <= 9900) {
     quote.push("Primer vencimiento " + shortDate.format(new Date(cardDueDate(field("date").value, card.closing, card.due))));
@@ -494,7 +494,7 @@ function openEditor(record, type = "expense") {
   field("date").value = month === dateKey().slice(0, 7) ? dateKey() : month + "-01";
   if (editing) {
     for (const name of ["title", "type", "category", "method", "note", "date", "count"]) field(name).value = editing[name];
-    field("amount").value = editing.amount / 100;
+    field("amount").value = formatAmount(editing.amount);
     field("institution").value = editing.institution ?? "";
     field("repeat").value = (editing.repeat ?? 1) - 1;
     field("settled").checked = editing.paid.includes(0);
@@ -514,10 +514,10 @@ form.addEventListener("submit", (event) => {
   const count = Number(data.count ?? 1);
   const repeat = Number(data.repeat ?? 0) + 1;
   const card = data.cardId ? selectedCard() : null;
-  const amount = Math.round(Number(data.amount) * 100);
+  const amount = parseAmount(data.amount);
   const title = data.title.trim();
-  if (!title || amount < count || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number(data.date.slice(0, 4)) < 1900 || Number(data.date.slice(0, 4)) > 9900) {
-    get("form-error").textContent = "Ingresá un concepto, una fecha válida y al menos un centavo por cuota.";
+  if (!title || !Number.isSafeInteger(amount) || amount < count || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number(data.date.slice(0, 4)) < 1900 || Number(data.date.slice(0, 4)) > 9900) {
+    get("form-error").textContent = "Ingresá un concepto, una fecha válida y al menos un centavo por cuota. Podés usar el formato 20.000,50.";
     return;
   }
   const installmentPayments = editing?.installmentPayments;
@@ -702,7 +702,7 @@ function openHouseholdPurchase(id, item, version) {
       [record.date, record.title, money(record.amount), accountName(record)].filter(Boolean).join(" · "), record.id)));
   purchaseField("mode").options[1].disabled = !expenses.length;
   purchaseField("mode").value = item.status === "owned" && expenses.length ? "link" : "new";
-  purchaseField("amount").value = item.price === null ? "" : item.price / 100;
+  purchaseField("amount").value = item.price === null ? "" : formatAmount(item.price);
   purchaseField("date").value = dateKey();
   syncPurchase();
   get("household-purchase-editor").showModal();
@@ -735,7 +735,7 @@ purchaseForm.onsubmit = async (event) => {
     }
     nextRecords = records.map((record) => record.id === expense.id ? { ...record, ...association } : record);
   } else {
-    const amount = Math.round(Number(data.amount) * 100);
+    const amount = parseAmount(data.amount);
     const count = Number(data.count);
     const card = settings.cards.find((entry) => entry.id === data.card) ?? null;
     if (!Number.isSafeInteger(amount) || !Number.isInteger(count) || count < 1 || count > 60 ||
@@ -853,7 +853,7 @@ function renderDaily(entries) {
   const balances = dailyBalances(entries, month, opening);
   const today = dateKey();
   const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
-  if (document.activeElement !== get("opening")) get("opening").value = opening / 100;
+  if (document.activeElement !== get("opening")) get("opening").value = formatAmount(opening);
   const lowLabel = "Saldo mínimo " + money(lowest.balance) + " · " + shortDate.format(new Date(lowest.date));
   get("daily-summary").textContent = lowest.balance < 0 ? "Riesgo de saldo negativo · " + lowLabel : lowLabel;
   const maximum = Math.max(1, ...balances.map((day) => Math.abs(day.balance)));
@@ -912,9 +912,14 @@ function renderSettings() {
 }
 
 get("opening").onchange = ({ target }) => {
-  if (!target.reportValidity()) return;
-  const value = Math.round(Number(target.value) * 100);
+  const value = target.value.trim() ? parseAmount(target.value) : 0;
   const id = accountView || primaryAccount.id;
+  if (!Number.isSafeInteger(value)) {
+    target.value = formatAmount(openingFor(id));
+    toast("Para el saldo inicial, usá punto para miles y coma para decimales.");
+    return;
+  }
+  target.value = formatAmount(value);
   if (id === primaryAccount.id) {
     saveSettings({ ...settings, openings: { ...settings.openings, [month]: value } });
     return;
@@ -968,7 +973,7 @@ function openTransfer(record = null) {
     (settings.accounts.find((account) => account.id !== transferField("accountId").value)?.id ?? transferField("accountId").value);
   transferField("fromInstitution").value = record?.fromInstitution ?? "";
   transferField("toInstitution").value = record?.toInstitution ?? "";
-  transferField("amount").value = record ? record.amount / 100 : "";
+  transferField("amount").value = record ? formatAmount(record.amount) : "";
   transferField("date").value = record?.date ?? (month === dateKey().slice(0, 7) ? dateKey() : month + "-01");
   transferField("note").value = record?.note ?? "";
   get("transfer-editor").showModal();
@@ -991,7 +996,7 @@ transferForm.onsubmit = (event) => {
     get("transfer-error").textContent = "Para transferir dentro de una cuenta, elegí un origen y un destino distintos.";
     return;
   }
-  const amount = Math.round(Number(data.amount) * 100);
+  const amount = parseAmount(data.amount);
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 99999999999 || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number(data.date.slice(0, 4)) < 1900 ||
       Number(data.date.slice(0, 4)) > 9900) {
     get("transfer-error").textContent = "Ingresá un monto positivo y una fecha válida.";

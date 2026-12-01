@@ -1,3 +1,5 @@
+import { formatAmount, parseAmount } from "./amounts.js";
+
 const compare = new Intl.Collator("es-AR", { sensitivity: "base" });
 
 function words(text) {
@@ -101,7 +103,8 @@ export function connectHousehold({ get, element, money, toast, read, write, purc
         editBudget.onclick = () => {
           budgetSelection = { account, section, version };
           get("household-budget-title").textContent = "Presupuesto de " + section;
-          budgetForm.elements.namedItem("budget").value = budget.available === null ? "" : budgets[section] / 100;
+          budgetForm.elements.namedItem("budget").value = budget.available === null ? "" : formatAmount(budgets[section]);
+          get("household-budget-error").textContent = "";
           get("household-budget-editor").showModal();
         };
         heading.append(element("h2", section), editBudget);
@@ -171,7 +174,7 @@ export function connectHousehold({ get, element, money, toast, read, write, purc
       field("section").value = item.section;
       field("status").value = item.status;
       field("priority").value = item.priority ?? "normal";
-      field("price").value = item.price === null ? "" : item.price / 100;
+      field("price").value = item.price === null ? "" : formatAmount(item.price);
     }
     syncLabel();
     dialog.showModal();
@@ -196,7 +199,7 @@ export function connectHousehold({ get, element, money, toast, read, write, purc
     const sectionInput = field("section").value.trim();
     const section = items.find((item) => compare.compare(item.section, sectionInput) === 0)?.section ?? sectionInput;
     const status = field("status").value;
-    const price = field("price").value === "" ? null : Math.round(Number(field("price").value) * 100);
+    const price = field("price").value.trim() === "" ? null : parseAmount(field("price").value);
     if (!name || !section || (price !== null && (!Number.isSafeInteger(price) || price < 0 || price > 99999999999))) {
       get("household-error").textContent = "Completá el nombre y la sección. Si ingresás un precio, debe ser válido.";
       return;
@@ -228,12 +231,15 @@ export function connectHousehold({ get, element, money, toast, read, write, purc
     if (saving) return;
     const { account, section, version } = budgetSelection;
     const { items, budgets } = read(account);
-    const input = budgetForm.elements.namedItem("budget").value;
+    const input = budgetForm.elements.namedItem("budget").value.trim();
     const next = { ...budgets };
     if (input === "") delete next[section];
     else {
-      const limit = Math.round(Number(input) * 100);
-      if (!Number.isSafeInteger(limit) || limit < 0 || limit > 99999999999) return;
+      const limit = parseAmount(input);
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        get("household-budget-error").textContent = "Ingresá un presupuesto con un formato como 20.000,50.";
+        return;
+      }
       Object.defineProperty(next, section, { value: limit, enumerable: true, writable: true, configurable: true });
     }
     saving = true;
