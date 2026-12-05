@@ -46,3 +46,14 @@ export function bankProjection({ institutions, entries, account, today, month })
   const balance = posted + pending;
   return { balance, days, daily: days ? Math.floor(Math.max(0, balance) / days) : 0 };
 }
+
+export function spendingAllowance(plan, projection, today) {
+  const elapsed = daysUntil(today, plan.start) + 1;
+  const days = elapsed + projection.days - 1;
+  const released = Math.floor(plan.balance * elapsed / days);
+  const remaining = released + projection.balance - plan.balance;
+  return {
+    available: Math.max(0, Math.min(projection.balance, remaining)),
+    daily: Math.floor(plan.balance / days),
+  };
+}

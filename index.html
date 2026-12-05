@@ -59,20 +59,6 @@
   </details>
   <section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos <span id="count" class="badge"></span></h2></div><label class="filter">Filtrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="transfer">Transferencias</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Movimiento</th><th role="columnheader">Fecha</th><th role="columnheader">Estado</th><th role="columnheader">Monto</th><th role="columnheader">Acciones</th></tr></thead><tbody id="rows" role="rowgroup"></tbody></table></div></section>
 
-  <details class="panel extra" id="proyeccion">
-    <summary>Ver proyección</summary>
-    <div class="projection-content">
-      <h2>Ingresos y gastos por mes</h2>
-      <div class="legend"><span>Ingresos</span><span>Gastos</span></div><figure id="chart"></figure>
-      <section class="panel extra" id="saldo-diario">
-        <div class="table-head"><div><h2>Saldo diario previsto</h2><p id="daily-summary"></p></div>
-        <label class="filter">Saldo inicial (ARS) <input type="text" inputmode="decimal" maxlength="20" id="opening" value="0" placeholder="20.000,50"></label></div>
-        <div id="daily-chart" class="daily-chart" role="group" aria-label="Saldo previsto por día"></div>
-        <p id="daily-scroll-hint" class="daily-scroll-hint">Deslizá el gráfico para ver más días.</p>
-        <details><summary>Ver saldo de cada día</summary><div class="table-wrap"><table><thead><tr><th>Día</th><th>Flujo neto</th><th>Saldo al cierre</th></tr></thead><tbody id="daily-rows"></tbody></table></div></details>
-      </section>
-    </div>
-  </details>
   <section class="extra" aria-labelledby="available-title">
     <h2 id="available-title">Dinero disponible</h2>
     <p>Calculado con los cobros, pagos y transferencias registrados hasta hoy.</p>

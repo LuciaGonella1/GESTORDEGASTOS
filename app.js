@@ -1,13 +1,13 @@
 import { expenseSuggestions, connectExpenseSuggestions } from "./expense-suggestions.js";
 import { formatAmount, parseAmount } from "./amounts.js";
-import { bankProjection, moneyBalances } from "./money-balances.js";
+import { bankProjection, moneyBalances, spendingAllowance } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
 import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
-import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, dailyBalances, reminderEntries } from "./ledger.js";
+import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, reminderEntries } from "./ledger.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("form");
@@ -16,7 +16,6 @@ const storageKey = "balance.movements.v1";
 const notificationKey = "balance.last-notice.v1";
 const currency = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
 const fullMonth = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric", timeZone: "UTC" });
-const shortMonth = new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
 const money = (cents) => currency.format(cents / 100);
 
@@ -52,7 +51,7 @@ const settingsKey = "balance.settings.v2";
 const accountPreferenceKey = "balance.last-account.v1";
 const primaryAccount = { id: PRIMARY_ACCOUNT_ID, name: "Principal" };
 const defaultSettings = {
-  cards: [], openings: {}, accounts: [primaryAccount], accountOpenings: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
+  cards: [], accounts: [primaryAccount], spendingPlans: {}, householdItems: {}, householdBudgets: {}, investments: [], lead: 7, emailAlerts: false,
 };
 let accountView = "";
 let preferredAccount = "";
@@ -139,27 +138,6 @@ function saveSettings(next, nextRecords = records) {
   cloud?.changed();
   render();
   return true;
-}
-
-function renderChart(entries) {
-  const months = Array.from({ length: 6 }, (_, index) => shiftMonth(month + "-01", index - 2));
-  const data = months.map((date) => ({ date, ...totals(entries, date.slice(0, 7)) }));
-  const maximum = Math.max(1, ...data.flatMap(({ income, expense }) => [income, expense]));
-  get("chart").replaceChildren(...data.map(({ date, income, expense }) => {
-    const button = element("button", undefined, "chart-month " + (date.startsWith(month) ? "selected" : ""));
-    button.title = fullMonth.format(new Date(date)) + " · Ingresos " + money(income) + " · Egresos " + money(expense);
-    button.setAttribute("aria-label", button.title);
-    button.setAttribute("aria-pressed", String(date.startsWith(month)));
-    const bars = element("span", undefined, "bars");
-    for (const value of [income, expense]) {
-      const bar = element("i");
-      bar.style.height = (value / maximum * 100) + "%";
-      bars.append(bar);
-    }
-    button.append(bars, element("small", shortMonth.format(new Date(date))));
-    button.onclick = () => { month = date.slice(0, 7); render(); };
-    return button;
-  }));
 }
 
 function visibleOccurrences() {
@@ -394,6 +372,37 @@ function accessibleRow(row) {
   return row;
 }
 
+function renderSpending(projection, today, current) {
+  get("spending-plan").hidden = !projection.days;
+  if (!projection.days) return;
+
+  if (month !== current) {
+    get("spending-title").textContent = "Para gastar por día";
+    get("spending-daily").textContent = money(projection.daily);
+    get("spending-period").textContent = projection.days + " días del mes elegido";
+    return;
+  }
+
+  const account = accountView;
+  const stored = settings.spendingPlans[account]?.[month];
+  const plan = stored?.start <= today ? stored : { start: today, balance: Math.max(0, projection.balance) };
+  if (!stored && plan.balance > 0 && activeView === "ledger") {
+    const state = settings;
+    const period = month;
+    queueMicrotask(() => {
+      if (settings !== state || accountView !== account || month !== period) return;
+      saveSettings({
+        ...state,
+        spendingPlans: { ...state.spendingPlans, [account]: { ...state.spendingPlans[account], [period]: plan } },
+      });
+    });
+  }
+  const allowance = spendingAllowance(plan, projection, today);
+  get("spending-title").textContent = "Para gastar hoy";
+  get("spending-daily").textContent = money(allowance.available);
+  get("spending-period").textContent = money(allowance.daily) + " por día · Lo que no usás se suma al día siguiente";
+}
+
 function render() {
   const today = dateKey();
   const current = today.slice(0, 7);
@@ -408,15 +417,9 @@ function render() {
   get("expenses").textContent = money(expense);
   get("balance-label").textContent = projection.days ? "Saldo previsto en banco" : "Saldo en banco al cierre";
   get("balance").textContent = money(projection.balance);
-  get("spending-plan").hidden = !projection.days;
-  get("spending-daily").textContent = money(projection.daily);
-  get("spending-period").textContent = month === current
-    ? (projection.days === 1 ? "Para hoy" : projection.days + " días hasta fin de mes, incluido hoy")
-    : projection.days + " días del mes elegido";
-  renderChart(entries);
+  renderSpending(projection, today, current);
   renderAlerts(entries, today);
   renderRows(entries, today);
-  renderDaily(entries);
   if (activeView === "ledger") {
     const balances = moneyBalances({ institutions, entries, account: accountView, today });
     get("available-bank").textContent = money(balances.bank);
@@ -856,49 +859,6 @@ setInterval(() => {
   if (activeView === "household" && document.visibilityState === "visible" &&
       !document.querySelector("dialog[open]")) void sharing.refresh();
 }, 15000);
-function openingFor(id) {
-  return id === primaryAccount.id ? settings.openings[month] ?? 0 : settings.accountOpenings[id]?.[month] ?? 0;
-}
-
-let chartMonth;
-
-function renderDaily(entries) {
-  const opening = openingFor(accountView);
-  const balances = dailyBalances(entries, month, opening);
-  const today = dateKey();
-  const lowest = balances.reduce((current, day) => day.balance < current.balance ? day : current);
-  if (document.activeElement !== get("opening")) get("opening").value = formatAmount(opening);
-  const lowLabel = "Saldo mínimo " + money(lowest.balance) + " · " + shortDate.format(new Date(lowest.date));
-  get("daily-summary").textContent = lowest.balance < 0 ? "Riesgo de saldo negativo · " + lowLabel : lowLabel;
-  const maximum = Math.max(1, ...balances.map((day) => Math.abs(day.balance)));
-  const rows = [];
-  const bars = balances.map(({ date, change, balance }) => {
-    const label = shortDate.format(new Date(date));
-    const row = element("tr");
-    row.append(element("td", label), element("td", money(change)), element("td", money(balance), balance < 0 ? "negative-text" : ""));
-    rows.push(row);
-    const button = element("button", undefined, balance < 0 ? "negative" : "");
-    button.type = "button";
-    button.title = label + " · " + money(balance);
-    button.setAttribute("aria-label", button.title);
-    if (date === today) button.setAttribute("aria-current", "date");
-    const plot = element("span", undefined, "daily-plot");
-    const bar = element("i");
-    bar.style.height = Math.abs(balance) / maximum * 49 + "%";
-    bar.style[balance < 0 ? "top" : "bottom"] = "50%";
-    plot.append(bar);
-    button.append(plot, element("span", String(Number(date.slice(-2))), "daily-number"));
-    button.onclick = () => { get("daily-summary").textContent = button.title + " · Flujo neto " + money(change); };
-    return button;
-  });
-  get("daily-rows").replaceChildren(...rows);
-  const chart = get("daily-chart");
-  const scroll = chartMonth === month ? chart.scrollLeft : 0;
-  chart.replaceChildren(...bars);
-  chart.scrollLeft = scroll;
-  chartMonth = month;
-}
-
 let activeCard = null;
 const cardForm = get("card-form");
 function editCard(card = null) {
@@ -925,22 +885,6 @@ function renderSettings() {
   get("cards").replaceChildren(...(cards.length ? cards : [element("p", "Todavía no agregaste tarjetas.")]));
 }
 
-get("opening").onchange = ({ target }) => {
-  const value = target.value.trim() ? parseAmount(target.value) : 0;
-  const id = accountView || primaryAccount.id;
-  if (!Number.isSafeInteger(value)) {
-    target.value = formatAmount(openingFor(id));
-    toast("Para el saldo inicial, usá punto para miles y coma para decimales.");
-    return;
-  }
-  target.value = formatAmount(value);
-  if (id === primaryAccount.id) {
-    saveSettings({ ...settings, openings: { ...settings.openings, [month]: value } });
-    return;
-  }
-  const accountOpenings = { ...settings.accountOpenings, [id]: { ...settings.accountOpenings[id], [month]: value } };
-  saveSettings({ ...settings, accountOpenings });
-};
 get("lead").onchange = ({ target }) => {
   if (!target.value || !target.reportValidity()) { target.value = settings.lead; return; }
   if (saveSettings({ ...settings, lead: Number(target.value) })) notify();

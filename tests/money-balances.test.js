@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bankProjection, moneyBalances } from "../money-balances.js";
+import { bankProjection, moneyBalances, spendingAllowance } from "../money-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
 test("bank and cash balances use recorded movements and partial payments through today", () => {
@@ -63,4 +63,31 @@ test("a shortfall gives zero daily spending and overdue bank expenses remain pen
   ], account);
   assert.deepEqual(bankProjection({ institutions: [], entries, account, today: "2027-02-28", month: "2027-02" }),
     { balance: -30000, days: 1, daily: 0 });
+});
+
+test("unused daily spending rolls forward through the month, including rounding remainders", () => {
+  const plan = { start: "2027-04-28", balance: 300002 };
+  assert.deepEqual(spendingAllowance(plan, { balance: 300002, days: 3 }, "2027-04-28"),
+    { available: 100000, daily: 100000 });
+  assert.deepEqual(spendingAllowance(plan, { balance: 300002, days: 2 }, "2027-04-29"),
+    { available: 200001, daily: 100000 });
+  assert.deepEqual(spendingAllowance(plan, { balance: 250002, days: 2 }, "2027-04-29"),
+    { available: 150001, daily: 100000 });
+  assert.deepEqual(spendingAllowance(plan, { balance: 250002, days: 1 }, "2027-04-30"),
+    { available: 250002, daily: 100000 });
+  assert.equal(spendingAllowance(plan, { balance: 100, days: 2 }, "2027-04-29").available, 0);
+});
+
+test("paying an expense already reserved in the bank projection preserves the allowance", () => {
+  const account = "principal";
+  const today = "2027-04-29";
+  const income = { type: "income", method: "Transferencia", amount: 400000, count: 1, date: "2027-04-28", paid: [0] };
+  const expense = { type: "expense", method: "Transferencia", amount: 100000, count: 1, date: today, paid: [] };
+  const project = (record) => bankProjection({ institutions: [], account, today, month: "2027-04",
+    entries: occurrences([income, record], account) });
+  const plan = { start: "2027-04-28", balance: 300000 };
+  const before = spendingAllowance(plan, project(expense), today);
+  const after = spendingAllowance(plan, project({ ...expense, paid: [0] }), today);
+  assert.deepEqual(before, { available: 200000, daily: 100000 });
+  assert.deepEqual(after, before);
 });
