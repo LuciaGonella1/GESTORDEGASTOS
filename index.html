@@ -41,7 +41,11 @@
   <section class="metrics" aria-label="Totales del mes">
     <article><span>Ingresos</span><strong id="income"></strong></article>
     <article><span>Gastos</span><strong id="expenses"></strong></article>
-    <article class="balance"><span>Saldo previsto</span><strong id="balance"></strong><small id="transfer-net" hidden></small></article>
+    <article class="balance"><span id="balance-label">Saldo previsto en banco</span><strong id="balance"></strong></article>
+  </section>
+  <section id="spending-plan" class="panel spending-plan" aria-labelledby="spending-title" hidden>
+    <div><h2 id="spending-title">Para gastar por día</h2><p id="spending-period"></p></div>
+    <strong id="spending-daily"></strong>
   </section>
   <div class="quick-actions" aria-label="Agregar movimiento">
     <button id="add" class="primary" type="button">＋ Agregar gasto</button>

@@ -389,3 +389,13 @@ dialog {
 }
 .expense-suggestions li:hover,
 .expense-suggestions li[aria-selected="true"] { background: var(--selected); }
+
+.spending-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.spending-plan strong { color: var(--accent); font-size: clamp(19px, 3vw, 27px); }

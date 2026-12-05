@@ -1,6 +1,6 @@
 import { expenseSuggestions, connectExpenseSuggestions } from "./expense-suggestions.js";
 import { formatAmount, parseAmount } from "./amounts.js";
-import { moneyBalances } from "./money-balances.js";
+import { bankProjection, moneyBalances } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
@@ -400,14 +400,19 @@ function render() {
   renderAccounts();
   renderNavigation();
   const entries = visibleOccurrences();
-  const { income, expense, transfer } = totals(entries, month);
+  const { income, expense } = totals(entries, month);
+  const projection = bankProjection({ institutions, entries, account: accountView, today, month });
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
   get("income").textContent = money(income);
   get("expenses").textContent = money(expense);
-  get("balance").textContent = money(income - expense + transfer);
-  get("transfer-net").hidden = !transfer;
-  get("transfer-net").textContent = "Transferencias netas · " + money(transfer);
+  get("balance-label").textContent = projection.days ? "Saldo previsto en banco" : "Saldo en banco al cierre";
+  get("balance").textContent = money(projection.balance);
+  get("spending-plan").hidden = !projection.days;
+  get("spending-daily").textContent = money(projection.daily);
+  get("spending-period").textContent = month === current
+    ? (projection.days === 1 ? "Para hoy" : projection.days + " días hasta fin de mes, incluido hoy")
+    : projection.days + " días del mes elegido";
   renderChart(entries);
   renderAlerts(entries, today);
   renderRows(entries, today);

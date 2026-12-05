@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moneyBalances } from "../money-balances.js";
+import { bankProjection, moneyBalances } from "../money-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
 test("bank and cash balances use recorded movements and partial payments through today", () => {
@@ -38,4 +38,29 @@ test("transfers move money between bank and cash for the selected account", () =
   assert.deepEqual(view("a"), { bank: -1250, cash: 1000 });
   assert.deepEqual(view("b"), { bank: 250, cash: 0 });
   assert.equal(totals(occurrences(records, "a"), "2027-04").transfer, -250);
+});
+
+test("bank projection carries earlier postings and subtracts only the unpaid portion", () => {
+  const account = "principal";
+  const records = [
+    { type: "income", method: "Transferencia", amount: 200000, count: 1, date: "2027-03-30", paid: [0] },
+    { type: "income", method: "Efectivo", amount: 8000, count: 1, date: "2027-04-02", paid: [0] },
+    { type: "expense", method: "Débito", amount: 110000, count: 1, date: "2027-04-09", paid: [],
+      installmentPayments: { 0: [{ amount: 40000, date: "2027-04-04" }] } },
+    { type: "income", method: "Transferencia", amount: 17000, count: 1, date: "2027-04-22", paid: [] },
+    { type: "expense", method: "Transferencia", amount: 10000, count: 1, date: "2027-05-01", paid: [] },
+  ];
+  const args = { institutions: [], entries: occurrences(records, account), account, today: "2027-04-05" };
+  assert.deepEqual(bankProjection({ ...args, month: "2027-03" }), { balance: 200000, days: 0, daily: 0 });
+  assert.deepEqual(bankProjection({ ...args, month: "2027-04" }), { balance: 107000, days: 26, daily: 4115 });
+  assert.deepEqual(bankProjection({ ...args, month: "2027-05" }), { balance: 97000, days: 31, daily: 3129 });
+});
+
+test("a shortfall gives zero daily spending and overdue bank expenses remain pending", () => {
+  const account = "principal";
+  const entries = occurrences([
+    { type: "expense", method: "Transferencia", amount: 30000, count: 1, date: "2027-01-10", paid: [] },
+  ], account);
+  assert.deepEqual(bankProjection({ institutions: [], entries, account, today: "2027-02-28", month: "2027-02" }),
+    { balance: -30000, days: 1, daily: 0 });
 });
