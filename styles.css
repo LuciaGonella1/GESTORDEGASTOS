@@ -25,6 +25,9 @@ details.panel > summary::marker, .movement-options > summary::marker { color: va
 #count { vertical-align: middle; }
 #movimientos th:nth-child(4), .movement-amount { text-align: right; font-weight: 700; }
 #movimientos td small { max-width: 38ch; }
+#movimientos .movement-day td { padding: 10px 12px; background: var(--table-head); }
+.movement-day-summary { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.movement-day-summary span { color: var(--accent); font-weight: 700; }
 .movement-options {
   margin-top: 16px;
   border-top: 1px solid var(--line);
@@ -53,6 +56,8 @@ form p:empty { display: none; }
     border-bottom: 1px solid var(--line);
   }
   #movimientos td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  #movimientos tbody .movement-day { display: block; border: 0; padding: 10px 0 0; }
+  #movimientos .movement-day td { display: block; border-radius: 8px; }
   #movimientos .empty { grid-column: 1 / -1; }
   .movement-name { grid-area: name; }
   .movement-date { grid-area: date; color: var(--muted); }

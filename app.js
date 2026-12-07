@@ -7,7 +7,7 @@ import { householdStarter } from "./household-starter.js";
 import { connectHousehold } from "./household.js";
 import { parseMovements } from "./csv.js";
 import { connectCloud } from "./cloud.js";
-import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, paymentStatus, cardDueDate, reminderEntries } from "./ledger.js";
+import { accountId, PRIMARY_ACCOUNT_ID, installmentAmount, dateKey, shiftMonth, occurrences, totals, movementDays, paymentStatus, cardDueDate, reminderEntries } from "./ledger.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("form");
@@ -319,44 +319,29 @@ paymentForm.onsubmit = (event) => {
 };
 
 function renderRows(entries, today) {
-  const current = entries.filter((entry) => entry.date.startsWith(month));
+  const days = movementDays(entries, month, today);
   const filter = get("filter").value;
-  const visible = current.filter((entry) => filter === "all" || entry.type === filter || (filter === "pending" && !entry.settled));
-  get("count").textContent = filter === "all" ? current.length : visible.length + " de " + current.length;
-  const rows = visible.map((entry) => {
-    const row = element("tr");
-    const description = element("td", undefined, "movement-name");
-    const isTransfer = entry.type === "transfer";
-    const subtitle = isTransfer ? [
-      [accountName(entry), entry.fromInstitution].filter(Boolean).join(" · "),
-      [accountName({ accountId: entry.toAccountId }), entry.toInstitution].filter(Boolean).join(" · "),
-    ].join(" → ")
-      : [entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
-    description.append(element("strong", entry.title), element("small", subtitle));
-    if (entry.note) description.append(element("small", entry.note));
-    const status = element("td", undefined, "movement-status");
-    status.append(badge(entry, today));
-    if (!isTransfer && entry.payments.length && !entry.settled) {
-      status.append(element("small", "Falta " + money(entry.remaining)));
-    }
-    const actions = element("td", undefined, "movement-actions");
-    const buttons = element("div", undefined, "row-actions");
-    const edit = element("button", "Editar");
-    edit.onclick = () => {
-      const record = records.find((item) => item.id === entry.id);
-      if (isTransfer) openTransfer(record);
-      else openEditor(record);
-    };
-    if (!isTransfer) buttons.append(paymentButton(entry));
-    buttons.append(edit);
-    actions.append(buttons);
-    const direction = isTransfer ? Math.sign(entry.transferDelta) : entry.type === "income" ? 1 : -1;
-    const sign = direction > 0 ? "+" : direction < 0 ? "−" : "";
-    row.append(description, element("td", shortDate.format(new Date(entry.date)), "movement-date"), status,
-      element("td", sign + money(entry.amount), direction > 0 ? "movement-amount positive" : "movement-amount"), actions);
-    return accessibleRow(row);
+  const showSpent = filter === "all" || filter === "expense";
+  const total = days.reduce((count, day) => count + day.movements.length, 0);
+  let visible = 0;
+  const rows = days.flatMap((day) => {
+    const movements = day.movements.filter(({ entry, settled }) =>
+      filter === "all" || entry.type === filter || (filter === "pending" && !settled));
+    if (!movements.length && !(showSpent && day.date === today)) return [];
+    visible += movements.length;
+    const heading = element("tr", undefined, "movement-day");
+    const cell = element("td");
+    cell.colSpan = 5;
+    const summary = element("div", undefined, "movement-day-summary");
+    const date = shortDate.format(new Date(day.date));
+    summary.append(element("strong", day.date === today ? "Hoy · " + date : date));
+    if (showSpent && day.date <= today) summary.append(element("span", "Gastado " + money(day.spent)));
+    cell.append(summary);
+    heading.append(cell);
+    return [accessibleRow(heading), ...movements.map((movement) => renderMovement(movement, date, today))];
   });
-  if (!rows.length) {
+  get("count").textContent = filter === "all" ? total : visible + " de " + total;
+  if (!visible) {
     const row = element("tr");
     const cell = element("td", records.length ? "No hay movimientos para esta selección." : "Agregá tu primer gasto o ingreso, o importá un CSV.", "empty");
     cell.colSpan = 5;
@@ -364,6 +349,45 @@ function renderRows(entries, today) {
     rows.push(accessibleRow(row));
   }
   get("rows").replaceChildren(...rows);
+}
+
+function renderMovement({ entry, amount, settled }, date, today) {
+  const row = element("tr");
+  const description = element("td", undefined, "movement-name");
+  const isTransfer = entry.type === "transfer";
+  const subtitle = isTransfer ? [
+    [accountName(entry), entry.fromInstitution].filter(Boolean).join(" · "),
+    [accountName({ accountId: entry.toAccountId }), entry.toInstitution].filter(Boolean).join(" · "),
+  ].join(" → ")
+    : [entry.category, entry.method, entry.institution, entry.card?.name, entry.count > 1 ? "Cuota " + (entry.index + 1) + "/" + entry.count : "", entry.repeat > 1 ? "Repetición " + (entry.index + 1) + "/" + entry.repeat : ""].filter(Boolean).join(" · ");
+  description.append(element("strong", entry.title), element("small", subtitle));
+  if (settled && entry.type === "expense" && amount < entry.amount) description.append(element("small", "Abono"));
+  if (entry.note) description.append(element("small", entry.note));
+  const status = element("td", undefined, "movement-status");
+  status.append(badge(settled === entry.settled ? entry : { ...entry, settled }, today));
+  if (!isTransfer && entry.payments.length && !settled) {
+    status.append(element("small", "Falta " + money(entry.remaining)));
+  }
+  const actions = element("td", undefined, "movement-actions");
+  const buttons = element("div", undefined, "row-actions");
+  const edit = element("button", "Editar");
+  edit.onclick = () => {
+    const record = records.find((item) => item.id === entry.id);
+    if (isTransfer) openTransfer(record);
+    else openEditor(record);
+  };
+  if (!isTransfer) {
+    const payment = paymentButton(entry);
+    if (settled && !entry.settled) payment.textContent = "Ver pagos";
+    buttons.append(payment);
+  }
+  buttons.append(edit);
+  actions.append(buttons);
+  const direction = isTransfer ? Math.sign(entry.transferDelta) : entry.type === "income" ? 1 : -1;
+  const sign = direction > 0 ? "+" : direction < 0 ? "−" : "";
+  row.append(description, element("td", date, "movement-date"), status,
+    element("td", sign + money(amount), direction > 0 ? "movement-amount positive" : "movement-amount"), actions);
+  return accessibleRow(row);
 }
 
 function accessibleRow(row) {

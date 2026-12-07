@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardDueDate, dailyBalances, occurrences, reminderEntries, totals } from "../ledger.js";
+import { cardDueDate, dailyBalances, movementDays, occurrences, reminderEntries, totals } from "../ledger.js";
 
 test("card cutoff advances dates after closing and restores the contractual day after February", () => {
   assert.equal(cardDueDate("2027-01-20", 20, 10), "2027-02-10");
@@ -72,4 +72,37 @@ test("an individual expense can retain a partial payment without changing its to
   assert.equal(entries[0].remaining, 10300000);
   assert.equal(entries[0].settled, false);
   assert.equal(totals(entries, "2027-04").expense, 19000000);
+});
+
+test("movement days put today first, followed by earlier dates and upcoming dates", () => {
+  const date = "2027-04-09";
+  const base = { date, amount: 100, count: 1, paid: [] };
+  const entries = occurrences([
+    { ...base, title: "Ingreso", type: "income", paid: [0] },
+    { ...base, title: "Pendiente", type: "expense" },
+    { ...base, title: "Pagado", type: "expense", paid: [0] },
+    { ...base, title: "Fuera de la cuenta", type: "expense", accountId: "otra", paid: [0] },
+    ...["02", "06", "10", "12"].map((day) => ({ ...base, date: "2027-04-" + day, type: "expense" })),
+  ], "principal");
+  const days = movementDays(entries, "2027-04", date);
+  assert.deepEqual(days.map((day) => day.date.slice(-2)), ["09", "06", "02", "10", "12"]);
+  assert.deepEqual(days[0].movements.map(({ entry }) => entry.title), ["Pagado", "Pendiente", "Ingreso"]);
+  assert.equal(days[0].spent, 100);
+  assert.deepEqual(movementDays([], "2027-04", date), [{ date, spent: 0, movements: [] }]);
+});
+
+test("daily spending follows the date of each payment and keeps the remainder on its due date", () => {
+  const entry = { type: "expense", amount: 1000, count: 1, paid: [], date: "2027-05-10",
+    installmentPayments: { 0: [
+      { amount: 100, date: "2027-04-30" }, { amount: 250, date: "2027-05-03" },
+      { amount: 150, date: "2027-05-03" },
+    ] } };
+  const entries = occurrences([entry]);
+  const summarize = (month) => movementDays(entries, month, "2027-05-03").map((day) =>
+    [day.date, day.spent, ...day.movements.map(({ amount, settled }) => [amount, settled])]);
+  assert.deepEqual(summarize("2027-04"), [["2027-04-30", 100, [100, true]]]);
+  assert.deepEqual(summarize("2027-05"), [["2027-05-03", 400, [400, true]], ["2027-05-10", 0, [500, false]]]);
+  const legacy = occurrences([{ ...entry, installmentPayments: undefined, paid: [0], paidDates: { 0: "2027-05-02" } }]);
+  assert.deepEqual(movementDays(legacy, "2027-05", "2027-05-03").map(({ date, spent }) => [date, spent]),
+    [["2027-05-03", 0], ["2027-05-02", 1000]]);
 });

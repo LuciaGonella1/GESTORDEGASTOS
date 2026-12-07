@@ -67,6 +67,50 @@ export function totals(entries, month) {
   return result;
 }
 
+export function movementDays(entries, month, today) {
+  const days = new Map();
+  if (today.startsWith(month)) days.set(today, { date: today, spent: 0, movements: [] });
+  function add(entry, date, amount, spent = 0, settled = entry.settled) {
+    if (!date.startsWith(month)) return;
+    if (!days.has(date)) days.set(date, { date, spent: 0, movements: [] });
+    const day = days.get(date);
+    day.spent += spent;
+    day.movements.push({ entry, amount, settled, spent });
+  }
+
+  for (const entry of entries) {
+    const paidDate = entry.paidDates?.[entry.index] ?? entry.date;
+    if (entry.type !== "expense") {
+      add(entry, entry.settled ? paidDate : entry.date, entry.amount);
+      continue;
+    }
+
+    const payments = new Map();
+    let recorded = 0;
+    for (const { date, amount } of entry.payments) {
+      payments.set(date, (payments.get(date) ?? 0) + amount);
+      recorded += amount;
+    }
+    if (entry.settled && recorded < entry.amount) {
+      payments.set(paidDate, (payments.get(paidDate) ?? 0) + entry.amount - recorded);
+    }
+    if (entry.remaining) {
+      const spent = payments.get(entry.date) ?? 0;
+      add(entry, entry.date, entry.remaining + spent, spent, false);
+      payments.delete(entry.date);
+    }
+    for (const [date, amount] of payments) add(entry, date, amount, amount, true);
+  }
+
+  const order = ({ entry, spent }) => entry.type === "expense" ? (spent ? 0 : 1) : 2;
+  for (const day of days.values()) day.movements.sort((a, b) => order(a) - order(b));
+  return [...days.values()].sort((a, b) => {
+    if (a.date > today && b.date > today) return a.date.localeCompare(b.date);
+    if (a.date > today || b.date > today) return a.date > today ? 1 : -1;
+    return b.date.localeCompare(a.date);
+  });
+}
+
 export function paymentStatus(entry, today, lead = 7) {
   if (entry.type === "transfer") return ["", "Entre cuentas"];
   if (entry.settled) return ["paid", entry.type === "income" ? "Cobrado" : "Pagado"];
