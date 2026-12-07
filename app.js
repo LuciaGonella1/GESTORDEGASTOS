@@ -1,6 +1,6 @@
 import { expenseSuggestions, connectExpenseSuggestions } from "./expense-suggestions.js";
 import { formatAmount, parseAmount } from "./amounts.js";
-import { bankProjection, moneyBalances, spendingAllowance } from "./money-balances.js";
+import { balanceProjection, moneyBalances, spendingAllowance } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
@@ -319,7 +319,11 @@ paymentForm.onsubmit = (event) => {
 };
 
 function renderRows(entries, today) {
-  const days = movementDays(entries, month, today);
+  const current = month === today.slice(0, 7);
+  get("movement-period-field").hidden = !current;
+  const period = current ? get("movement-period").value : "month";
+  const days = movementDays(entries, month, today).filter(({ date }) =>
+    period === "month" || (period === "today" ? date === today : date < today));
   const filter = get("filter").value;
   const showSpent = filter === "all" || filter === "expense";
   const total = days.reduce((count, day) => count + day.movements.length, 0);
@@ -409,8 +413,14 @@ function renderSpending(projection, today, current) {
 
   const account = accountView;
   const stored = settings.spendingPlans[account]?.[month];
-  const plan = stored?.start <= today ? stored : { start: today, balance: Math.max(0, projection.balance) };
-  if (!stored && plan.balance > 0 && activeView === "ledger") {
+  let plan = stored;
+  if (!stored || stored.start > today) {
+    plan = { start: today, balance: Math.max(0, projection.balance), includesCash: true };
+  } else if (!stored.includesCash) {
+    plan = { ...stored, balance: Math.max(0, stored.balance + projection.cash), includesCash: true };
+  }
+  const savePlan = stored ? stored.start <= today && !stored.includesCash : plan.balance > 0;
+  if (savePlan && activeView === "ledger") {
     const state = settings;
     const period = month;
     queueMicrotask(() => {
@@ -434,12 +444,12 @@ function render() {
   renderNavigation();
   const entries = visibleOccurrences();
   const { income, expense } = totals(entries, month);
-  const projection = bankProjection({ institutions, entries, account: accountView, today, month });
+  const projection = balanceProjection({ institutions, entries, account: accountView, today, month });
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
   get("income").textContent = money(income);
   get("expenses").textContent = money(expense);
-  get("balance-label").textContent = projection.days ? "Saldo previsto en banco" : "Saldo en banco al cierre";
+  get("balance-label").textContent = projection.days ? "Saldo previsto" : "Saldo al cierre";
   get("balance").textContent = money(projection.balance);
   renderSpending(projection, today, current);
   renderAlerts(entries, today);
@@ -871,7 +881,12 @@ get("sidebar-connect").onclick = openDeviceSync;
 get("close").onclick = () => get("editor").close();
 get("prev").onclick = () => { month = shiftMonth(month + "-01", -1).slice(0, 7); render(); };
 get("next").onclick = () => { month = shiftMonth(month + "-01", 1).slice(0, 7); render(); };
-get("today").onclick = () => { month = dateKey().slice(0, 7); render(); };
+get("today").onclick = () => {
+  month = dateKey().slice(0, 7);
+  get("movement-period").value = "today";
+  render();
+};
+get("movement-period").onchange = render;
 get("filter").onchange = render;
 window.addEventListener("focus", () => {
   render();

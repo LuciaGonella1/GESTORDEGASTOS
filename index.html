@@ -41,7 +41,7 @@
   <section class="metrics" aria-label="Totales del mes">
     <article><span>Ingresos</span><strong id="income"></strong></article>
     <article><span>Gastos</span><strong id="expenses"></strong></article>
-    <article class="balance"><span id="balance-label">Saldo previsto en banco</span><strong id="balance"></strong></article>
+    <article class="balance"><span id="balance-label">Saldo previsto</span><strong id="balance"></strong></article>
   </section>
   <section id="spending-plan" class="panel spending-plan" aria-labelledby="spending-title" hidden>
     <div><h2 id="spending-title">Para gastar por día</h2><p id="spending-period"></p></div>
@@ -57,7 +57,35 @@
     <summary><span>Pagos por revisar <span id="alert-count" class="badge"></span></span></summary>
     <p id="alert-window"></p><div id="alerts"></div>
   </details>
-  <section class="panel" id="movimientos"><div class="table-head"><div><h2>Movimientos <span id="count" class="badge"></span></h2></div><label class="filter">Filtrar <select id="filter"><option value="all">Todos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="transfer">Transferencias</option><option value="pending">Sin liquidar</option></select></label></div><div class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Movimiento</th><th role="columnheader">Fecha</th><th role="columnheader">Estado</th><th role="columnheader">Monto</th><th role="columnheader">Acciones</th></tr></thead><tbody id="rows" role="rowgroup"></tbody></table></div></section>
+  <section class="panel" id="movimientos">
+    <div class="table-head">
+      <h2>Movimientos <span id="count" class="badge"></span></h2>
+      <div class="movement-filters">
+        <label class="filter" id="movement-period-field">Mostrar
+          <select id="movement-period">
+            <option value="today">Hoy</option>
+            <option value="past">Días anteriores</option>
+            <option value="month">Mes completo</option>
+          </select>
+        </label>
+        <label class="filter">Filtrar
+          <select id="filter">
+            <option value="all">Todos</option>
+            <option value="income">Ingresos</option>
+            <option value="expense">Gastos</option>
+            <option value="transfer">Transferencias</option>
+            <option value="pending">Sin liquidar</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">Movimiento</th><th role="columnheader">Fecha</th><th role="columnheader">Estado</th><th role="columnheader">Monto</th><th role="columnheader">Acciones</th></tr></thead>
+        <tbody id="rows" role="rowgroup"></tbody>
+      </table>
+    </div>
+  </section>
 
   <section class="extra" aria-labelledby="available-title">
     <h2 id="available-title">Dinero disponible</h2>

@@ -34,17 +34,20 @@ export function moneyBalances({ institutions, entries, account, today }) {
   return balances;
 }
 
-export function bankProjection({ institutions, entries, account, today, month }) {
+export function balanceProjection({ institutions, entries, account, today, month }) {
   const start = month + "-01";
   const end = new Date(Date.parse(shiftMonth(start, 1)) - DAY).toISOString().slice(0, 10);
   const days = Math.max(0, daysUntil(end, today > start ? today : start) + 1);
-  const posted = moneyBalances({ institutions, entries, account, today: end }).bank;
-  const pending = days ? entries.reduce((sum, entry) => {
-    if (entry.date > end || entry.settled || movementBucket(entry, institutions) !== "bank") return sum;
-    return sum + (entry.type === "income" ? 1 : -1) * entry.remaining;
-  }, 0) : 0;
-  const balance = posted + pending;
-  return { balance, days, daily: days ? Math.floor(Math.max(0, balance) / days) : 0 };
+  const balances = moneyBalances({ institutions, entries, account, today: end });
+  if (days) {
+    for (const entry of entries) {
+      if (entry.date > end || entry.settled) continue;
+      const bucket = movementBucket(entry, institutions);
+      if (bucket) balances[bucket] += (entry.type === "income" ? 1 : -1) * entry.remaining;
+    }
+  }
+  const balance = balances.bank + balances.cash;
+  return { ...balances, balance, days, daily: days ? Math.floor(Math.max(0, balance) / days) : 0 };
 }
 
 export function spendingAllowance(plan, projection, today) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bankProjection, moneyBalances, spendingAllowance } from "../money-balances.js";
+import { balanceProjection, moneyBalances, spendingAllowance } from "../money-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
 test("bank and cash balances use recorded movements and partial payments through today", () => {
@@ -40,7 +40,7 @@ test("transfers move money between bank and cash for the selected account", () =
   assert.equal(totals(occurrences(records, "a"), "2027-04").transfer, -250);
 });
 
-test("bank projection carries earlier postings and subtracts only the unpaid portion", () => {
+test("combined projection carries earlier postings and subtracts only the unpaid portion", () => {
   const account = "principal";
   const records = [
     { type: "income", method: "Transferencia", amount: 200000, count: 1, date: "2027-03-30", paid: [0] },
@@ -51,9 +51,9 @@ test("bank projection carries earlier postings and subtracts only the unpaid por
     { type: "expense", method: "Transferencia", amount: 10000, count: 1, date: "2027-05-01", paid: [] },
   ];
   const args = { institutions: [], entries: occurrences(records, account), account, today: "2027-04-05" };
-  assert.deepEqual(bankProjection({ ...args, month: "2027-03" }), { balance: 200000, days: 0, daily: 0 });
-  assert.deepEqual(bankProjection({ ...args, month: "2027-04" }), { balance: 107000, days: 26, daily: 4115 });
-  assert.deepEqual(bankProjection({ ...args, month: "2027-05" }), { balance: 97000, days: 31, daily: 3129 });
+  assert.deepEqual(balanceProjection({ ...args, month: "2027-03" }), { bank: 200000, cash: 0, balance: 200000, days: 0, daily: 0 });
+  assert.deepEqual(balanceProjection({ ...args, month: "2027-04" }), { bank: 107000, cash: 8000, balance: 115000, days: 26, daily: 4423 });
+  assert.deepEqual(balanceProjection({ ...args, month: "2027-05" }), { bank: 97000, cash: 8000, balance: 105000, days: 31, daily: 3387 });
 });
 
 test("a shortfall gives zero daily spending and overdue bank expenses remain pending", () => {
@@ -61,8 +61,8 @@ test("a shortfall gives zero daily spending and overdue bank expenses remain pen
   const entries = occurrences([
     { type: "expense", method: "Transferencia", amount: 30000, count: 1, date: "2027-01-10", paid: [] },
   ], account);
-  assert.deepEqual(bankProjection({ institutions: [], entries, account, today: "2027-02-28", month: "2027-02" }),
-    { balance: -30000, days: 1, daily: 0 });
+  assert.deepEqual(balanceProjection({ institutions: [], entries, account, today: "2027-02-28", month: "2027-02" }),
+    { bank: -30000, cash: 0, balance: -30000, days: 1, daily: 0 });
 });
 
 test("unused daily spending rolls forward through the month, including rounding remainders", () => {
@@ -78,16 +78,35 @@ test("unused daily spending rolls forward through the month, including rounding 
   assert.equal(spendingAllowance(plan, { balance: 100, days: 2 }, "2027-04-29").available, 0);
 });
 
-test("paying an expense already reserved in the bank projection preserves the allowance", () => {
+test("paying an expense already reserved in the projection preserves the allowance", () => {
   const account = "principal";
   const today = "2027-04-29";
   const income = { type: "income", method: "Transferencia", amount: 400000, count: 1, date: "2027-04-28", paid: [0] };
   const expense = { type: "expense", method: "Transferencia", amount: 100000, count: 1, date: today, paid: [] };
-  const project = (record) => bankProjection({ institutions: [], account, today, month: "2027-04",
+  const project = (record) => balanceProjection({ institutions: [], account, today, month: "2027-04",
     entries: occurrences([income, record], account) });
   const plan = { start: "2027-04-28", balance: 300000 };
   const before = spendingAllowance(plan, project(expense), today);
   const after = spendingAllowance(plan, project({ ...expense, paid: [0] }), today);
   assert.deepEqual(before, { available: 200000, daily: 100000 });
   assert.deepEqual(after, before);
+});
+
+test("cash commitments enter the same allowance and cash withdrawals keep the combined balance", () => {
+  const account = "principal";
+  const today = "2027-04-29";
+  const common = { count: 1, date: today };
+  const bankIncome = { ...common, type: "income", method: "Transferencia", paid: [0], amount: 400000 };
+  const cashIncome = { ...common, type: "income", method: "Efectivo", paid: [], amount: 80000 };
+  const cashExpense = { ...common, type: "expense", method: "Efectivo", paid: [], amount: 60000,
+    installmentPayments: { 0: [{ date: today, amount: 20000 }] } };
+  const withdrawal = { ...common, type: "transfer", accountId: account, toAccountId: account, amount: 50000,
+    fromInstitution: "Galicia", toInstitution: "Efectivo" };
+  const records = [bankIncome, cashIncome, cashExpense];
+  const project = (entries) => balanceProjection({ institutions: ["Galicia"], account, today, month: "2027-04",
+    entries: occurrences(entries, account) });
+  assert.deepEqual(project(records), { bank: 400000, cash: 20000, balance: 420000, days: 2, daily: 210000 });
+  assert.deepEqual(project([...records, withdrawal]), { bank: 350000, cash: 70000, balance: 420000, days: 2, daily: 210000 });
+  assert.deepEqual(project([bankIncome, cashIncome, { ...cashExpense, paid: [0], installmentPayments: undefined }]),
+    project(records));
 });
