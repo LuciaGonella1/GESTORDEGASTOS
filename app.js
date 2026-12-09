@@ -462,7 +462,9 @@ function render() {
   renderSettings();
 }
 
-field("institution").append(...institutions.map((name) => new Option(name, name)));
+for (const name of ["institution", "receivedInstitution"]) {
+  field(name).append(...institutions.map((institution) => new Option(institution, institution)));
+}
 
 function syncForm() {
   const supportsInstallments = field("type").value === "expense" && field("method").value === "Tarjeta de crédito";
@@ -476,6 +478,17 @@ function syncForm() {
   }
   const card = supportsInstallments ? selectedCard() : null;
   const income = field("type").value === "income";
+  const canAddIncome = !income && !editing;
+  const withIncome = canAddIncome && field("withIncome").checked;
+  get("add-received-income").hidden = !canAddIncome;
+  field("withIncome").disabled = !canAddIncome;
+  get("received-income-fields").hidden = !withIncome;
+  get("received-income-fields").disabled = !withIncome;
+  const receivedByTransfer = field("receivedMethod").value === "Transferencia";
+  get("received-institution-field").hidden = !receivedByTransfer;
+  field("receivedInstitution").disabled = !receivedByTransfer;
+  field("receivedAmount").placeholder = field("amount").value;
+  get("save-movement").textContent = withIncome ? "Guardar gasto e ingreso" : "Guardar";
   const incomeFields = get("income-method-fields");
   const methodLabel = get("movement-method");
   const institutionLabel = get("income-institution");
@@ -543,6 +556,8 @@ function openEditor(record, type = "expense") {
     field("cardId").value = "saved";
   }
   field("date").value = month === dateKey().slice(0, 7) ? dateKey() : month + "-01";
+  field("receivedDate").max = dateKey();
+  field("receivedDate").value = dateKey();
   if (editing) {
     for (const name of ["title", "type", "category", "method", "note", "date", "count"]) field(name).value = editing[name];
     field("amount").value = formatAmount(editing.amount);
@@ -556,12 +571,18 @@ function openEditor(record, type = "expense") {
 
 form.addEventListener("input", syncForm);
 form.addEventListener("change", syncForm);
+field("withIncome").addEventListener("change", () => {
+  if (field("withIncome").checked && !field("receivedInstitution").value) {
+    field("receivedInstitution").value = field("institution").value;
+  }
+});
 form.addEventListener("invalid", (event) => {
   if (event.target.closest("#movement-options")) get("movement-options").open = true;
 }, true);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  const data = Object.fromEntries(new FormData(form));
+  const { withIncome, receivedAmount, receivedDate, receivedMethod, receivedInstitution, ...data } =
+    Object.fromEntries(new FormData(form));
   const count = Number(data.count ?? 1);
   const repeat = Number(data.repeat ?? 1);
   const card = data.cardId ? selectedCard() : null;
@@ -595,7 +616,28 @@ form.addEventListener("submit", (event) => {
     record.householdItemId = editing.householdItemId;
     record.householdListId = editing.householdListId;
   }
+  let received;
+  if (withIncome) {
+    const incomeAmount = receivedAmount.trim() ? parseAmount(receivedAmount) : amount;
+    const transfer = receivedMethod === "Transferencia";
+    if (!Number.isSafeInteger(incomeAmount) || incomeAmount < 1 ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(receivedDate) || receivedDate < "1900-01-01" || receivedDate > dateKey() ||
+        (transfer ? !institutions.includes(receivedInstitution) : receivedMethod !== "Efectivo")) {
+      get("form-error").textContent = "Revisá el monto recibido, la fecha de cobro y el banco de destino.";
+      return;
+    }
+    received = {
+      id: crypto.randomUUID(), type: "income", accountId: record.accountId,
+      title: ("Ingreso para " + title).slice(0, 100), amount: incomeAmount, date: receivedDate,
+      method: receivedMethod, count: 1, paid: [0],
+    };
+    if (transfer) {
+      received.institution = receivedInstitution;
+      if (record.method === "Transferencia" && !record.institution) record.institution = receivedInstitution;
+    }
+  }
   const next = editing ? records.map((item) => item.id === editing.id ? record : item) : [...records, record];
+  if (received) next.push(received);
   if (save(next)) {
     if (accountView) rememberAccount(record.accountId);
     if (!editing || record.date !== editing.date || record.card !== (editing.card ?? null)) {
@@ -604,7 +646,7 @@ form.addEventListener("submit", (event) => {
     get("filter").value = "all";
     render();
     get("editor").close();
-    toast("Movimiento guardado");
+    toast(received ? "Gasto e ingreso guardados" : "Movimiento guardado");
   }
 });
 
