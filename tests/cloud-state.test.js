@@ -46,3 +46,14 @@ test("combining device copies maps duplicate account names and retains each devi
   assert.deepEqual(merged.settings.investments, [{ id: "fund", accountId: "cloud" }]);
   assert.deepEqual(merged.settings.accountOpenings, { cloud: { "2027-01": 225, "2027-02": 500 } });
 });
+
+test("concurrent changes to the same peso saving cannot duplicate converted dollars", () => {
+  const source = { id: "saving", currency: "ARS", amount: 1000 };
+  const other = { id: "other", currency: "ARS", amount: 100 };
+  const bank = { ...source, amount: 400 };
+  const localDollars = { id: "local", currency: "USD", amount: 6, exchangeSourceId: "saving" };
+  const remoteDollars = { id: "remote", currency: "USD", amount: 10, exchangeSourceId: "saving" };
+  const updated = { ...other, amount: 150 };
+  const merged = mergeState([source, other], [bank, localDollars, other], [remoteDollars, updated]);
+  assert.deepEqual(merged, [bank, localDollars, updated]);
+});

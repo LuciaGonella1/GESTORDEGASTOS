@@ -296,6 +296,22 @@
     </div>
   </form>
 </dialog>
+<dialog id="investment-exchange" aria-labelledby="investment-exchange-title">
+  <form id="investment-exchange-form">
+    <div class="dialog-head">
+      <h2 id="investment-exchange-title">Cambiar a dólares</h2>
+      <button id="investment-exchange-close" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <p id="investment-exchange-source"></p>
+    <div class="fields">
+      <label>Pesos usados (ARS)<input name="pesos" type="text" inputmode="decimal" maxlength="20" required></label>
+      <label>Dólares recibidos (USD)<input name="dollars" type="text" inputmode="decimal" maxlength="20" required autofocus></label>
+    </div>
+    <label>Fecha del cambio<input name="date" type="date" min="1900-01-01" required></label>
+    <p id="investment-exchange-error" role="alert"></p>
+    <div class="form-actions"><button class="primary" type="submit">Guardar cambio</button></div>
+  </form>
+</dialog>
 <dialog id="payment-editor" aria-labelledby="payment-title">
   <form id="payment-form">
     <div class="dialog-head"><h2 id="payment-title">Registrar pago</h2><button id="payment-close" type="button" aria-label="Cerrar">×</button></div>

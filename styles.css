@@ -313,7 +313,7 @@ dialog {
 #investment-error { color: #972e2b; }
 @media (max-width: 520px) {
   .investment-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
-  .investment-row button { grid-column: 2; justify-self: end; }
+  .investment-actions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 }
 
 #expense-method-slot { display: none; }

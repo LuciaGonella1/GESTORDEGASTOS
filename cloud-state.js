@@ -17,6 +17,30 @@ function entriesById(entries) {
   return new Map(entries.map((entry) => [entry.id, entry]));
 }
 
+function mergeSavings(base, local, remote) {
+  const grouped = [base, local, remote].map((entries) => {
+    const groups = new Map();
+    for (const entry of entries) {
+      const id = entry.exchangeSourceId ?? entry.id;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(entry);
+    }
+    return groups;
+  });
+  const ids = new Set([...grouped[2].keys(), ...grouped[1].keys()]);
+  return [...ids].flatMap((id) => {
+    const [previous, here, there] = grouped.map((groups) => groups.get(id) ?? []);
+    if (sameState(here, previous)) return there;
+    if (sameState(there, previous)) return here;
+    const previousIds = new Set(previous.map((entry) => entry.id));
+    // Keep the peso debit and its new dollar balance together when the same saving changes on two devices.
+    if ([...here, ...there].some((entry) => entry.exchangeSourceId && !previousIds.has(entry.id))) return here;
+    const maps = [previous, here, there].map(entriesById);
+    const entryIds = new Set([...maps[2].keys(), ...maps[1].keys()]);
+    return [...entryIds].map((entryId) => mergeState(...maps.map((map) => map.get(entryId)))).filter(Boolean);
+  });
+}
+
 export function mergeState(base, local, remote) {
   if (sameState(local, base)) return remote;
   if (sameState(remote, base) || sameState(local, remote)) return local;
@@ -25,6 +49,9 @@ export function mergeState(base, local, remote) {
   if (Array.isArray(local) && Array.isArray(remote) && (base === undefined || Array.isArray(base))) {
     const previous = base ?? [];
     if ([...previous, ...local, ...remote].every((entry) => object(entry) && typeof entry.id === "string")) {
+      if ([...previous, ...local, ...remote].some((entry) => entry.exchangeSourceId)) {
+        return mergeSavings(previous, local, remote);
+      }
       const maps = [previous, local, remote].map(entriesById);
       const ids = new Set([...maps[2].keys(), ...maps[1].keys()]);
       return [...ids].map((id) => mergeState(...maps.map((map) => map.get(id)))).filter(Boolean);

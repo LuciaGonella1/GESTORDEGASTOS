@@ -16,6 +16,20 @@ export function investmentsForAccount(entries, id) {
   return id ? entries.filter((entry) => entry.accountId === id) : [];
 }
 
+export function convertToDollars(entries, source, { pesos, dollars, date, id }) {
+  if (!entries.includes(source) || source.currency !== "ARS" ||
+      !Number.isSafeInteger(pesos) || pesos < 1 || pesos > source.amount ||
+      !Number.isSafeInteger(dollars) || dollars < 1 || dollars > 99999999999) return null;
+  const converted = {
+    ...source, id, date, currency: "USD", amount: dollars,
+    exchangeSourceId: source.exchangeSourceId ?? source.id,
+  };
+  return entries.flatMap((entry) => {
+    if (entry !== source) return [entry];
+    return pesos === source.amount ? [converted] : [{ ...source, amount: source.amount - pesos }, converted];
+  });
+}
+
 export function connectInvestments({ get, element, toast, dateKey, accounts, selectedAccount, read, write }) {
   const dialog = get("investment-editor");
   const form = get("investment-form");
@@ -23,6 +37,10 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
   const format = (amount, currency) => currencies[currency].format(amount / 100);
   const dateFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "UTC" });
   let editingId = null;
+
+  const exchangeDialog = get("investment-exchange");
+  const exchangeForm = get("investment-exchange-form");
+  let exchangeSource = null;
 
   field("institution").append(...institutions.map((name) => new Option(name, name)));
 
@@ -55,6 +73,17 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
     dialog.showModal();
   }
 
+  function openExchange(entry) {
+    exchangeSource = entry;
+    exchangeForm.reset();
+    exchangeForm.elements.pesos.value = formatAmount(entry.amount);
+    exchangeForm.elements.date.max = dateKey();
+    exchangeForm.elements.date.value = dateKey();
+    get("investment-exchange-source").textContent = entry.name + " · Disponible " + format(entry.amount, "ARS");
+    get("investment-exchange-error").textContent = "";
+    exchangeDialog.showModal();
+  }
+
   function renderRows(list, entries, buttonLabel) {
     const rows = [...entries].sort((a, b) => b.date.localeCompare(a.date)).map((entry) => {
       const row = element("li", undefined, "investment-row");
@@ -67,7 +96,16 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
       edit.type = "button";
       edit.setAttribute("aria-label", buttonLabel + " " + entry.name);
       edit.onclick = () => open(entry);
-      row.append(description, element("strong", format(entry.amount, entry.currency), "investment-value"), edit);
+      const actions = element("div", undefined, "row-actions investment-actions");
+      if (entry.currency === "ARS" && entry.accountId === selectedAccount() && entry.amount > 0) {
+        const exchange = element("button", "Cambiar a dólares");
+        exchange.type = "button";
+        exchange.setAttribute("aria-label", "Cambiar a dólares: " + entry.name);
+        exchange.onclick = () => openExchange(entry);
+        actions.append(exchange);
+      }
+      actions.append(edit);
+      row.append(description, element("strong", format(entry.amount, entry.currency), "investment-value"), actions);
       return row;
     });
     list.replaceChildren(...rows);
@@ -95,6 +133,33 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
   get("add-investment").onclick = () => open();
   field("kind").onchange = syncKind;
   get("investment-close").onclick = () => dialog.close();
+  get("investment-exchange-close").onclick = () => exchangeDialog.close();
+  exchangeForm.onsubmit = (event) => {
+    event.preventDefault();
+    const error = get("investment-exchange-error");
+    const entries = read();
+    if (!entries.includes(exchangeSource) || exchangeSource.accountId !== selectedAccount()) {
+      error.textContent = "El ahorro cambió. Cerrá el formulario y volvé a abrirlo.";
+      return;
+    }
+    const data = new FormData(exchangeForm);
+    const date = data.get("date");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "1900-01-01" || date > dateKey()) {
+      error.textContent = "Ingresá una fecha de cambio válida.";
+      return;
+    }
+    const next = convertToDollars(entries, exchangeSource, {
+      pesos: parseAmount(data.get("pesos")), dollars: parseAmount(data.get("dollars")), date, id: crypto.randomUUID(),
+    });
+    if (!next) {
+      error.textContent = "Ingresá los pesos que usaste, hasta el importe disponible, y los dólares que recibiste.";
+      return;
+    }
+    if (write(next)) {
+      exchangeDialog.close();
+      toast("Cambio a dólares guardado");
+    }
+  };
 
   form.onsubmit = (event) => {
     event.preventDefault();
@@ -114,7 +179,8 @@ export function connectInvestments({ get, element, toast, dateKey, accounts, sel
       get("investment-error").textContent = "El ahorro cambió. Cerrá el formulario y volvé a abrirlo.";
       return;
     }
-    const investment = { ...data, id: editingId ?? crypto.randomUUID(), name, amount, institution };
+    const existing = entries.find((entry) => entry.id === editingId);
+    const investment = { ...existing, ...data, id: editingId ?? crypto.randomUUID(), name, amount, institution };
     const next = editingId ? entries.map((entry) => entry.id === editingId ? investment : entry) : [...entries, investment];
     if (write(next)) {
       dialog.close();
