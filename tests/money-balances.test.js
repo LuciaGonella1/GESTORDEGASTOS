@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { balanceProjection, moneyBalances, spendingAllowance } from "../money-balances.js";
+import { balanceProjection, moneyBalances, spendingAllowance, updateSpendingPlan } from "../money-balances.js";
 import { occurrences, totals } from "../ledger.js";
 
 test("bank and cash balances use recorded movements and partial payments through today", () => {
@@ -109,4 +109,28 @@ test("cash commitments enter the same allowance and cash withdrawals keep the co
   assert.deepEqual(project([...records, withdrawal]), { bank: 350000, cash: 70000, balance: 420000, days: 2, daily: 210000 });
   assert.deepEqual(project([bankIncome, cashIncome, { ...cashExpense, paid: [0], installmentPayments: undefined }]),
     project(records));
+});
+
+test("an increase in available funds is spread over the remaining days, including for saved plans", () => {
+  const firstDay = "2027-04-26";
+  const initial = { balance: 100000, days: 5 };
+  const previous = { start: firstDay, balance: initial.balance };
+  const funded = { balance: 500000, days: 5 };
+  const plan = updateSpendingPlan(previous, funded, firstDay);
+  assert.deepEqual(spendingAllowance(plan, funded, firstDay), { available: 100000, daily: 100000 });
+  assert.equal(updateSpendingPlan(plan, { ...funded, days: 4 }, "2027-04-27"), plan);
+  assert.equal(spendingAllowance(plan, { ...funded, days: 4 }, "2027-04-27").available, 200000);
+  assert.equal(spendingAllowance(plan, { ...funded, days: 3 }, "2027-04-28").available, 300000);
+  const afterPurchase = { balance: 480000, days: 4 };
+  const updated = updateSpendingPlan(plan, afterPurchase, "2027-04-27");
+  assert.equal(spendingAllowance(updated, { ...afterPurchase, days: 3 }, "2027-04-28").available, 280000);
+});
+
+test("a later deposit leaves earlier unused amounts intact and starts its own daily share", () => {
+  const initial = { balance: 500000, days: 5 };
+  const plan = updateSpendingPlan(undefined, initial, "2027-04-26");
+  const funded = { balance: 540000, days: 4 };
+  const updated = updateSpendingPlan(plan, funded, "2027-04-27");
+  assert.deepEqual(spendingAllowance(updated, funded, "2027-04-27"), { available: 210000, daily: 110000 });
+  assert.equal(spendingAllowance(updated, { ...funded, days: 3 }, "2027-04-28").available, 320000);
 });

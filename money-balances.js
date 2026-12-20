@@ -50,13 +50,37 @@ export function balanceProjection({ institutions, entries, account, today, month
   return { ...balances, balance, days, daily: days ? Math.floor(Math.max(0, balance) / days) : 0 };
 }
 
+export function updateSpendingPlan(stored, projection, today) {
+  const balance = projection.balance;
+  if (!stored || stored.start > today || (stored.lastBalance <= 0 && balance > 0)) {
+    return { start: today, balance: Math.max(0, balance), lastBalance: balance, additions: {} };
+  }
+  const previous = stored.lastBalance ?? stored.balance;
+  if (balance === previous && stored.additions) return stored;
+  // Additional funds get their own daily share starting on the day they become available.
+  const increase = Math.max(0, balance - previous);
+  const additions = stored.additions ?? {};
+  return {
+    ...stored, lastBalance: balance,
+    additions: increase ? { ...additions, [today]: (additions[today] ?? 0) + increase } : additions,
+  };
+}
+
 export function spendingAllowance(plan, projection, today) {
-  const elapsed = daysUntil(today, plan.start) + 1;
-  const days = elapsed + projection.days - 1;
-  const released = Math.floor(plan.balance * elapsed / days);
-  const remaining = released + projection.balance - plan.balance;
+  let budgeted = 0;
+  let released = 0;
+  let daily = 0;
+  for (const [start, balance] of [[plan.start, plan.balance], ...Object.entries(plan.additions ?? {})]) {
+    const elapsed = daysUntil(today, start) + 1;
+    if (elapsed < 1) continue;
+    const days = elapsed + projection.days - 1;
+    budgeted += balance;
+    released += Math.floor(balance * elapsed / days);
+    daily += Math.floor(balance / days);
+  }
+  const remaining = released + projection.balance - budgeted;
   return {
     available: Math.max(0, Math.min(projection.balance, remaining)),
-    daily: Math.floor(plan.balance / days),
+    daily,
   };
 }

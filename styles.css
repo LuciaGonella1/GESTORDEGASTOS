@@ -316,8 +316,6 @@ dialog {
   .investment-actions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 }
 
-#expense-method-slot { display: none; }
-
 .cloud-settings { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
 .cloud-settings form { max-width: 400px; }
 .cloud-settings form button, .cloud-settings details { margin-top: 10px; }

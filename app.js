@@ -1,6 +1,6 @@
 import { expenseSuggestions, connectExpenseSuggestions } from "./expense-suggestions.js";
 import { formatAmount, parseAmount } from "./amounts.js";
-import { balanceProjection, moneyBalances, spendingAllowance } from "./money-balances.js";
+import { balanceProjection, moneyBalances, spendingAllowance, updateSpendingPlan } from "./money-balances.js";
 import { connectInvestments, institutions } from "./investments.js";
 import { connectHouseholdSharing } from "./household-sharing.js";
 import { householdStarter } from "./household-starter.js";
@@ -400,7 +400,7 @@ function accessibleRow(row) {
   return row;
 }
 
-function renderSpending(projection, today, current) {
+function renderSpending(projection, balances, today, current) {
   get("spending-plan").hidden = !projection.days;
   if (!projection.days) return;
 
@@ -413,13 +413,13 @@ function renderSpending(projection, today, current) {
 
   const account = accountView;
   const stored = settings.spendingPlans[account]?.[month];
-  let plan = stored;
-  if (!stored || stored.start > today) {
-    plan = { start: today, balance: Math.max(0, projection.balance), includesCash: true };
-  } else if (!stored.includesCash) {
-    plan = { ...stored, balance: Math.max(0, stored.balance + projection.cash), includesCash: true };
+  const budget = { ...projection, balance: Math.min(projection.balance, balances.bank + balances.cash) };
+  let baseline = stored;
+  if (stored && !stored.includesCash && !stored.additions) {
+    baseline = { ...stored, balance: Math.max(0, stored.balance + projection.cash) };
   }
-  const savePlan = stored ? stored.start <= today && !stored.includesCash : plan.balance > 0;
+  const plan = updateSpendingPlan(baseline, budget, today);
+  const savePlan = stored ? stored.start <= today && plan !== stored : plan.balance > 0;
   if (savePlan && activeView === "ledger") {
     const state = settings;
     const period = month;
@@ -431,7 +431,7 @@ function renderSpending(projection, today, current) {
       });
     });
   }
-  const allowance = spendingAllowance(plan, projection, today);
+  const allowance = spendingAllowance(plan, budget, today);
   get("spending-title").textContent = "Para gastar hoy";
   get("spending-daily").textContent = money(allowance.available);
   get("spending-period").textContent = money(allowance.daily) + " por día · Lo que no usás se suma al día siguiente";
@@ -445,17 +445,17 @@ function render() {
   const entries = visibleOccurrences();
   const { income, expense } = totals(entries, month);
   const projection = balanceProjection({ institutions, entries, account: accountView, today, month });
+  const balances = moneyBalances({ institutions, entries, account: accountView, today });
   get("month").textContent = fullMonth.format(new Date(month + "-01"));
   get("period-label").textContent = month === current ? "Mes actual" : month < current ? "Historial" : "Proyección";
   get("income").textContent = money(income);
   get("expenses").textContent = money(expense);
   get("balance-label").textContent = projection.days ? "Saldo previsto" : "Saldo al cierre";
   get("balance").textContent = money(projection.balance);
-  renderSpending(projection, today, current);
+  renderSpending(projection, balances, today, current);
   renderAlerts(entries, today);
   renderRows(entries, today);
   if (activeView === "ledger") {
-    const balances = moneyBalances({ institutions, entries, account: accountView, today });
     get("available-bank").textContent = money(balances.bank);
     get("available-cash").textContent = money(balances.cash);
   }
@@ -489,13 +489,8 @@ function syncForm() {
   field("receivedInstitution").disabled = !receivedByTransfer;
   field("receivedAmount").placeholder = field("amount").value;
   get("save-movement").textContent = withIncome ? "Guardar gasto e ingreso" : "Guardar";
-  const incomeFields = get("income-method-fields");
   const methodLabel = get("movement-method");
   const institutionLabel = get("income-institution");
-  const expenseSlot = get("expense-method-slot");
-  incomeFields.hidden = !income;
-  if (income && methodLabel.parentElement !== incomeFields) incomeFields.prepend(methodLabel, institutionLabel);
-  if (!income && methodLabel.previousElementSibling !== expenseSlot) expenseSlot.after(methodLabel, institutionLabel);
   methodLabel.firstChild.textContent = income ? "Medio de cobro" : "Medio de pago";
   const showInstitution = income ? field("method").value === "Transferencia" : field("method").value !== "Efectivo";
   institutionLabel.firstChild.textContent = income ? "Banco o billetera de destino" : "Banco o billetera de pago";
@@ -542,7 +537,7 @@ function openEditor(record, type = "expense") {
   editing = record ?? null;
   form.reset();
   field("type").value = type;
-  get("movement-options").open = Boolean(editing?.card || editing?.count > 1 || editing?.repeat > 1);
+  get("movement-options").open = Boolean(editing?.repeat > 1);
   get("form-title").textContent = editing ? "Editar movimiento" : "Nuevo movimiento";
   get("form-error").textContent = "";
   get("remove").hidden = !editing;
