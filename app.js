@@ -401,6 +401,8 @@ function accessibleRow(row) {
 }
 
 function renderSpending(projection, balances, today, current) {
+  const carry = get("spending-carry");
+  carry.hidden = true;
   get("spending-plan").hidden = !projection.days;
   if (!projection.days) return;
 
@@ -414,11 +416,7 @@ function renderSpending(projection, balances, today, current) {
   const account = accountView;
   const stored = settings.spendingPlans[account]?.[month];
   const budget = { ...projection, balance: Math.min(projection.balance, balances.bank + balances.cash) };
-  let baseline = stored;
-  if (stored && !stored.includesCash && !stored.additions) {
-    baseline = { ...stored, balance: Math.max(0, stored.balance + projection.cash) };
-  }
-  const plan = updateSpendingPlan(baseline, budget, today);
+  const plan = updateSpendingPlan(stored, budget, today);
   const savePlan = stored ? stored.start <= today && plan !== stored : plan.balance > 0;
   if (savePlan && activeView === "ledger") {
     const state = settings;
@@ -434,7 +432,10 @@ function renderSpending(projection, balances, today, current) {
   const allowance = spendingAllowance(plan, budget, today);
   get("spending-title").textContent = "Para gastar hoy";
   get("spending-daily").textContent = money(allowance.available);
-  get("spending-period").textContent = money(allowance.daily) + " por día · Lo que no usás se suma al día siguiente";
+  get("spending-period").textContent = money(allowance.daily) + " de presupuesto por día";
+  const carried = Math.max(0, allowance.available - allowance.daily);
+  carry.hidden = carried === 0;
+  carry.textContent = money(carried) + " acumulados de días anteriores";
 }
 
 function render() {

@@ -70,11 +70,11 @@ test("unused daily spending rolls forward through the month, including rounding 
   assert.deepEqual(spendingAllowance(plan, { balance: 300002, days: 3 }, "2027-04-28"),
     { available: 100000, daily: 100000 });
   assert.deepEqual(spendingAllowance(plan, { balance: 300002, days: 2 }, "2027-04-29"),
-    { available: 200001, daily: 100000 });
+    { available: 200001, daily: 100001 });
   assert.deepEqual(spendingAllowance(plan, { balance: 250002, days: 2 }, "2027-04-29"),
-    { available: 150001, daily: 100000 });
+    { available: 150001, daily: 100001 });
   assert.deepEqual(spendingAllowance(plan, { balance: 250002, days: 1 }, "2027-04-30"),
-    { available: 250002, daily: 100000 });
+    { available: 250002, daily: 100001 });
   assert.equal(spendingAllowance(plan, { balance: 100, days: 2 }, "2027-04-29").available, 0);
 });
 
@@ -111,10 +111,10 @@ test("cash commitments enter the same allowance and cash withdrawals keep the co
     project(records));
 });
 
-test("an increase in available funds is spread over the remaining days, including for saved plans", () => {
+test("an increase in available funds is spread over the remaining days", () => {
   const firstDay = "2027-04-26";
   const initial = { balance: 100000, days: 5 };
-  const previous = { start: firstDay, balance: initial.balance };
+  const previous = updateSpendingPlan(undefined, initial, firstDay);
   const funded = { balance: 500000, days: 5 };
   const plan = updateSpendingPlan(previous, funded, firstDay);
   assert.deepEqual(spendingAllowance(plan, funded, firstDay), { available: 100000, daily: 100000 });
@@ -133,4 +133,19 @@ test("a later deposit leaves earlier unused amounts intact and starts its own da
   const updated = updateSpendingPlan(plan, funded, "2027-04-27");
   assert.deepEqual(spendingAllowance(updated, funded, "2027-04-27"), { available: 210000, daily: 110000 });
   assert.equal(spendingAllowance(updated, { ...funded, days: 3 }, "2027-04-28").available, 320000);
+});
+
+test("a plan from an earlier app version starts with today's share, then rolls it forward", () => {
+  const balance = 29274500;
+  const previous = {
+    start: "2026-12-01", balance: 36122800, lastBalance: balance, additions: {},
+  };
+  const today = "2026-12-20";
+  const forecast = { balance, days: 12 };
+  const plan = updateSpendingPlan(previous, forecast, today);
+  assert.equal(plan.start, today);
+  assert.equal(updateSpendingPlan(plan, forecast, today), plan);
+  assert.deepEqual(spendingAllowance(plan, forecast, today), { available: 2439541, daily: 2439541 });
+  assert.deepEqual(spendingAllowance(plan, { balance, days: 11 }, "2026-12-21"),
+    { available: 4879083, daily: 2439542 });
 });

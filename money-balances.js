@@ -1,6 +1,7 @@
 import { DAY, accountId, daysUntil, shiftMonth } from "./ledger.js";
 
 const bankMethods = new Set(["Transferencia", "Débito", "Tarjeta de crédito"]);
+const spendingPlanVersion = 2;
 
 function location(name, institutions) {
   return name === "Efectivo" ? "cash" : institutions.includes(name) ? "bank" : null;
@@ -52,8 +53,8 @@ export function balanceProjection({ institutions, entries, account, today, month
 
 export function updateSpendingPlan(stored, projection, today) {
   const balance = projection.balance;
-  if (!stored || stored.start > today || (stored.lastBalance <= 0 && balance > 0)) {
-    return { start: today, balance: Math.max(0, balance), lastBalance: balance, additions: {} };
+  if (stored?.version !== spendingPlanVersion || stored.start > today || (stored.lastBalance <= 0 && balance > 0)) {
+    return { version: spendingPlanVersion, start: today, balance: Math.max(0, balance), lastBalance: balance, additions: {} };
   }
   const previous = stored.lastBalance ?? stored.balance;
   if (balance === previous && stored.additions) return stored;
@@ -75,8 +76,9 @@ export function spendingAllowance(plan, projection, today) {
     if (elapsed < 1) continue;
     const days = elapsed + projection.days - 1;
     budgeted += balance;
-    released += Math.floor(balance * elapsed / days);
-    daily += Math.floor(balance / days);
+    const throughToday = Math.floor(balance * elapsed / days);
+    released += throughToday;
+    daily += throughToday - Math.floor(balance * (elapsed - 1) / days);
   }
   const remaining = released + projection.balance - budgeted;
   return {
